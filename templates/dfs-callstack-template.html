@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DFS 调用栈伴读总控 · __PROJECT_TITLE__</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script>
+    (function () {
+      const root = document.documentElement;
+      if (!getComputedStyle(root).getPropertyValue('--background').trim()) {
+        const fb = {
+          '--background': '#0d1117', '--content': '#161b22', '--card': '#161b22', '--sidebar': '#0d1117',
+          '--border': '#30363d', '--card-border': '#30363d', '--foreground': '#e6edf3',
+          '--muted-foreground': '#8b949e', '--code-foreground': '#c9d1d9', '--primary': '#58a6ff',
+          '--primary-foreground': '#0d1117', '--secondary': '#21262d', '--secondary-foreground': '#c9d1d9',
+          '--accent': '#1f6feb', '--link': '#58a6ff', '--success': '#3fb950', '--warning': '#d29922',
+          '--error': '#f85149', '--chart-1': '#58a6ff', '--chart-2': '#3fb950', '--chart-3': '#d2a8ff',
+          '--chart-4': '#ffa657', '--chart-5': '#ff7b72'
+        };
+        Object.entries(fb).forEach(([k, v]) => root.style.setProperty(k, v));
+      }
+    })();
+  </script>
+  <style>
+    html, body { height: 100%; overflow: hidden; }
+    @media (max-width: 1023px) { html, body { height: auto; overflow: auto; } }
+    .tree-item { border-left: 3px solid transparent; transition: background-color 0.14s ease, border-color 0.14s ease; }
+    .tree-item.is-active { background-color: color-mix(in srgb, var(--primary) 18%, transparent); border-left-color: var(--primary); }
+    .tree-item.is-ancestor { background-color: color-mix(in srgb, var(--primary) 7%, transparent); border-left-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 lg:h-screen lg:flex lg:flex-col">
+  <header class="shrink-0 bg-[var(--card)] border-b border-[var(--border)] px-3.5 py-2.5 space-y-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)]">DFS 调用栈总控</span>
+        <span id="file-label" class="font-mono text-xs md:text-sm font-semibold truncate"></span>
+        <span id="progress-badge" class="px-2 py-0.5 rounded text-xs font-mono bg-[var(--secondary)] text-[var(--chart-2)] border border-[var(--card-border)]"></span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button onclick="switchPathSource()" id="btn-path-src" title="切换点击行号时打开主力机原工程还是 Study 仓库快照备份（跨无源码电脑时切到快照）" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)]"></button>
+        <button onclick="toggleAutoJump()" id="btn-auto-jump" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)]"></button>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5 overflow-x-auto py-0.5 text-xs">
+      <span class="text-[var(--muted-foreground)] font-medium shrink-0">📍 当前调用栈：</span>
+      <div id="stack-breadcrumb" class="flex items-center gap-1.5 shrink-0"></div>
+    </div>
+  </header>
+
+  <main class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-0 lg:overflow-hidden">
+    <aside class="lg:col-span-3 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-[var(--border)] bg-[var(--card)]">
+      <div class="shrink-0 px-3 py-2 border-b border-[var(--card-border)] bg-[var(--secondary)] flex items-center justify-between text-xs">
+        <span class="font-semibold">🌳 入口逐行 DFS 调用树</span>
+        <span class="text-[var(--muted-foreground)]">点 ☐ 标记已懂</span>
+      </div>
+      <div id="tree-scroll" class="flex-1 overflow-y-auto max-h-[360px] lg:max-h-none py-1.5 pb-24 text-xs"><div id="tree-root"></div></div>
+    </aside>
+    <section id="center-scroll" class="lg:col-span-5 overflow-y-auto p-3.5 md:p-4 pb-28 border-b lg:border-b-0 lg:border-r border-[var(--border)] space-y-3"><div id="center-frame"></div></section>
+    <section id="right-scroll" class="lg:col-span-4 overflow-y-auto p-3.5 md:p-4 pb-28 bg-[var(--card)] space-y-3.5"><div id="right-guide"></div></section>
+  </main>
+
+  <script>
+    // 配置区：生成具体项目伴读页时替换 CONFIG 与 NODES，并运行 python scripts/anchor_verify.py check <html路径> --source <源码路径>
+    const CONFIG = {
+      storagePrefix: 're_mod_study_template',
+      fileName: 'example.c',
+      primaryVscodeBase: 'vscode://file//wsl.localhost/Ubuntu-20.04/path/to/example.c',
+      snapshotVscodeBase: 'vscode://file/C:/Users/djcccccc/.gemini/config/skills/re-mod-study/projects/demo/snapshots/example.c'
+    };
+
+    const NODES = [
+      {
+        id: 'entry', parent: null, fn: 'main_entry()', role: 'entry', defLine: 1, callerLine: null, returnNextLine: null,
+        returnHint: '顶层总入口', contract: '函数职责契约说明',
+        lines: [{ line: 1, code: 'int main_entry(void) {', note: '示例语句说明' }],
+        takeaway: '设计要点与逆向/改机实战总结',
+        deepDiveTopic: null // 可填 { title, category, desc, href }
+      }
+    ];
+
+    const memStore = {};
+    function safeGet(k) { try { return window.localStorage.getItem(k); } catch (_) { return memStore[k] ?? null; } }
+    function safeSet(k, v) { memStore[k] = String(v); try { window.localStorage.setItem(k, String(v)); } catch (_) {} }
+
+    const NODE_MAP = {};
+    NODES.forEach((n, i) => { n.dfsIndex = i; NODE_MAP[n.id] = n; });
+    NODES.forEach(n => { let d = 0, c = n; while (c.parent) { d++; c = NODE_MAP[c.parent]; } n.depth = d; });
+
+    let currentId = NODES[0].id;
+    let doneSet = new Set(JSON.parse(safeGet(CONFIG.storagePrefix + '_done') || '[]'));
+    let autoJump = safeGet(CONFIG.storagePrefix + '_auto') === '1';
+    let useSnapshotPath = safeGet(CONFIG.storagePrefix + '_snap') === '1';
+
+    function activeBaseUri() { return useSnapshotPath ? CONFIG.snapshotVscodeBase : CONFIG.primaryVscodeBase; }
+    function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function fmt(s) {
+      return esc(s)
+        .replace(/\*\*(.+?)\*\*/g, '<strong class="text-[var(--foreground)] font-semibold">$1</strong>')
+        .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono text-[var(--primary)] text-xs">$1</code>');
+    }
+    function scrollInside(c, t) {
+      if (!c || !t) return;
+      const dest = c.scrollTop + (t.getBoundingClientRect().top - c.getBoundingClientRect().top) - (c.clientHeight * 0.3);
+      c.scrollTo({ top: Math.max(0, dest), behavior: 'smooth' });
+    }
+    function jumpVS(line) {
+      if (!line) return;
+      const a = document.createElement('a');
+      a.href = `${activeBaseUri()}:${line}:1`;
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    function vsBtn(line, label) {
+      return `<a href="${activeBaseUri()}:${line}:1" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] font-mono text-xs text-[var(--primary)] no-underline shrink-0">📍 ${esc(label || ('L' + line))} ↗</a>`;
+    }
+    function switchPathSource() {
+      useSnapshotPath = !useSnapshotPath;
+      safeSet(CONFIG.storagePrefix + '_snap', useSnapshotPath ? '1' : '0');
+      renderAll(false);
+    }
+    function toggleAutoJump() {
+      autoJump = !autoJump;
+      safeSet(CONFIG.storagePrefix + '_auto', autoJump ? '1' : '0');
+      renderAll(false);
+    }
+    function toggleDone(id, ev) {
+      if (ev) ev.stopPropagation();
+      doneSet.has(id) ? doneSet.delete(id) : doneSet.add(id);
+      safeSet(CONFIG.storagePrefix + '_done', JSON.stringify([...doneSet]));
+      renderAll(false);
+    }
+    function selectNode(id, lineOverride = null) {
+      if (!NODE_MAP[id]) return;
+      currentId = id; renderAll(true);
+      if (autoJump) jumpVS(lineOverride || NODE_MAP[id].defLine);
+    }
+    function popStackToParent(forceJump = false) {
+      const cur = NODE_MAP[currentId];
+      doneSet.add(cur.id);
+      safeSet(CONFIG.storagePrefix + '_done', JSON.stringify([...doneSet]));
+      if (cur.parent) {
+        const ret = cur.returnNextLine || cur.callerLine || NODE_MAP[cur.parent].defLine;
+        currentId = cur.parent; renderAll(true);
+        if (forceJump || autoJump) jumpVS(ret);
+      } else { renderAll(false); }
+    }
+    function stepDfs(d) {
+      const nxt = Math.max(0, Math.min(NODES.length - 1, NODE_MAP[currentId].dfsIndex + d));
+      if (nxt !== NODE_MAP[currentId].dfsIndex) selectNode(NODES[nxt].id);
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); stepDfs(1); }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); stepDfs(-1); }
+    });
+
+    function renderAll(scrollTree = true) {
+      document.getElementById('file-label').textContent = CONFIG.fileName;
+      document.getElementById('btn-path-src').textContent = useSnapshotPath ? '📂 跳转源：Study 仓库快照' : '💻 跳转源：原工程路径';
+      const ab = document.getElementById('btn-auto-jump');
+      ab.textContent = autoJump ? '🔗 切节点自动跳 VS Code：开' : '🔗 切节点自动跳 VS Code：关';
+      ab.className = autoJump
+        ? 'px-2.5 py-1 rounded-md border border-[var(--primary)] bg-[var(--secondary)] text-[var(--primary)] font-medium'
+        : 'px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)]';
+
+      const cur = NODE_MAP[currentId];
+      const chain = []; let p = cur; while (p) { chain.unshift(p); p = p.parent ? NODE_MAP[p.parent] : null; }
+      const ancSet = new Set(chain.map(x => x.id));
+
+      document.getElementById('stack-breadcrumb').innerHTML = chain.map((n, i) => {
+        const last = i === chain.length - 1, nxt = !last ? chain[i + 1] : null;
+        if (last) return `<span class="px-2.5 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-semibold">🎯 ${esc(n.fn)} [L${n.defLine}]</span>`;
+        return `<button onclick="selectNode('${n.id}', ${nxt ? nxt.callerLine : n.defLine})" class="px-2 py-0.5 rounded-md bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] font-mono">${esc(n.fn)}${nxt && nxt.callerLine ? ' @L' + nxt.callerLine : ''}</button><span class="text-[var(--muted-foreground)]">➔</span>`;
+      }).join('');
+
+      document.getElementById('tree-root').innerHTML = NODES.map(n => {
+        const act = n.id === currentId, anc = !act && ancSet.has(n.id), dn = doneSet.has(n.id);
+        const cls = act ? 'is-active' : (anc ? 'is-ancestor' : 'hover:bg-[var(--secondary)]');
+        const icon = n.role === 'entry' ? '🚀' : (n.role === 'leaf' ? '🍃' : '🌿');
+        const chk = dn
+          ? `<button onclick="toggleDone('${n.id}', event)" class="w-4 h-4 rounded bg-[var(--success)] text-[var(--primary-foreground)] flex items-center justify-center font-bold shrink-0">✓</button>`
+          : `<button onclick="toggleDone('${n.id}', event)" class="w-4 h-4 rounded border border-[var(--border)] hover:border-[var(--primary)] shrink-0"></button>`;
+        return `<div id="tnode-${n.id}" onclick="selectNode('${n.id}')" style="padding-left:${10 + n.depth * 16}px" class="tree-item ${cls} pr-2.5 py-1.5 cursor-pointer flex items-center justify-between gap-1.5"><div class="flex items-center gap-1.5 min-w-0">${chk}<span>${icon}</span><span class="font-mono truncate ${act ? 'text-[var(--primary)] font-semibold' : ''}">${esc(n.fn)}</span></div><span class="font-mono text-[11px] text-[var(--muted-foreground)] shrink-0">L${n.defLine}</span></div>`;
+      }).join('');
+      document.getElementById('progress-badge').textContent = `已吃透 ${doneSet.size} / ${NODES.length} (${Math.round(doneSet.size / NODES.length * 100)}%)`;
+      if (scrollTree) scrollInside(document.getElementById('tree-scroll'), document.getElementById('tnode-' + currentId));
+
+      document.getElementById('center-frame').innerHTML =
+        `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2"><div class="flex items-center justify-between gap-2"><span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)]">栈深 Depth ${cur.depth}</span>${vsBtn(cur.defLine, '跳定义 L' + cur.defLine)}</div><h2 class="text-base md:text-lg font-bold font-mono">${esc(cur.fn)}</h2><p class="text-xs md:text-sm text-[var(--muted-foreground)] leading-relaxed">${fmt(cur.contract)}</p></div>` +
+        `<div class="space-y-2.5">${cur.lines.map(it => {
+          const ch = it.childId ? NODE_MAP[it.childId] : null;
+          const drill = ch ? `<div class="pt-1.5 flex items-center justify-between gap-2 border-t border-[var(--card-border)]"><span class="text-xs text-[var(--muted-foreground)]">${doneSet.has(ch.id) ? '✓ 子分支已吃透' : '遇到子调用，压栈钻入'}</span><button onclick="selectNode('${ch.id}')" class="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">⏬ 钻进 ${esc(ch.fn)} (L${ch.defLine})</button></div>` : '';
+          return `<div class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] ${ch ? 'border-l-4 border-l-[var(--primary)]' : ''} space-y-2"><div class="flex items-start justify-between gap-2"><code class="font-mono text-xs text-[var(--chart-4)] break-all">${esc(it.code)}</code>${vsBtn(it.line)}</div><p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${fmt(it.note)}</p>${drill}</div>`;
+        }).join('')}</div>`;
+      document.getElementById('center-scroll').scrollTo({ top: 0 });
+
+      const parent = cur.parent ? NODE_MAP[cur.parent] : null;
+      const nextChild = cur.lines.filter(l => l.childId).map(l => NODE_MAP[l.childId]).find(c => c && !doneSet.has(c.id));
+      let actBox = '';
+      if (nextChild) {
+        actBox = `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--primary)] space-y-2"><div class="text-xs text-[var(--primary)] font-semibold">⏬ 还有未钻入的子函数：</div><button onclick="selectNode('${nextChild.id}')" class="w-full py-2 px-3 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">压栈钻进 ${esc(nextChild.fn)} →</button></div>`;
+      } else if (parent) {
+        const ret = cur.returnNextLine || cur.callerLine;
+        actBox = `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--chart-2)] space-y-2"><div class="text-xs text-[var(--chart-2)] font-semibold">🍃 本层已看完 → 弹栈回父函数</div><p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${fmt(cur.returnHint)}</p><button onclick="popStackToParent(true)" class="w-full py-2 px-3 rounded-lg bg-[var(--success)] text-[var(--primary-foreground)] text-xs font-semibold">✓ 看懂打勾并弹回 ${esc(parent.fn)} (跳 L${ret})</button><button onclick="popStackToParent(false)" class="w-full py-1.5 px-3 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs">仅网页弹回父函数</button></div>`;
+      }
+      const topicBox = cur.deepDiveTopic ? `<div class="p-3.5 rounded-xl bg-[var(--secondary)] border border-dashed border-[var(--chart-3)] space-y-1.5 text-xs"><div class="font-semibold text-[var(--chart-3)]">🔬 关联单点专题：${esc(cur.deepDiveTopic.title)}</div><p class="text-[var(--muted-foreground)] leading-relaxed">${esc(cur.deepDiveTopic.desc)}</p>${cur.deepDiveTopic.href ? `<a href="${cur.deepDiveTopic.href}" class="inline-block text-[var(--link)] hover:underline">打开专题透视板 ↗</a>` : ''}</div>` : '';
+      document.getElementById('right-guide').innerHTML = `${actBox}<div class="p-3.5 rounded-xl bg-[var(--secondary)] border border-[var(--card-border)] space-y-1.5 text-xs"><div class="font-semibold text-[var(--chart-4)]">💡 核心要点</div><p class="text-[var(--muted-foreground)] leading-relaxed">${fmt(cur.takeaway)}</p></div>${topicBox}`;
+      document.getElementById('right-scroll').scrollTo({ top: 0 });
+    }
+    renderAll(false);
+  </script>
+</body>
+</html>

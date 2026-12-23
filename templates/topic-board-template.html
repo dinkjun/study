@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>单点专题透视板 · __TOPIC_TITLE__</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script>
+    (function () {
+      const root = document.documentElement;
+      if (!getComputedStyle(root).getPropertyValue('--background').trim()) {
+        const fb = {
+          '--background': '#0d1117', '--content': '#161b22', '--card': '#161b22', '--sidebar': '#0d1117',
+          '--border': '#30363d', '--card-border': '#30363d', '--foreground': '#e6edf3',
+          '--muted-foreground': '#8b949e', '--code-foreground': '#c9d1d9', '--primary': '#58a6ff',
+          '--primary-foreground': '#0d1117', '--secondary': '#21262d', '--secondary-foreground': '#c9d1d9',
+          '--accent': '#1f6feb', '--link': '#58a6ff', '--success': '#3fb950', '--warning': '#d29922',
+          '--error': '#f85149', '--chart-1': '#58a6ff', '--chart-2': '#3fb950', '--chart-3': '#d2a8ff',
+          '--chart-4': '#ffa657', '--chart-5': '#ff7b72'
+        };
+        Object.entries(fb).forEach(([k, v]) => root.style.setProperty(k, v));
+      }
+    })();
+  </script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 md:p-4 pb-24">
+  <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 mb-3.5 space-y-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-3)] border border-[var(--border)]">单点硬骨头 · 三列一屏透视板</span>
+        <h1 id="topic-title" class="text-sm md:text-base font-semibold"></h1>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="text-[var(--muted-foreground)] hidden sm:inline">键盘 ← → 切步</span>
+        <button onclick="go(idx - 1)" id="b-prev" class="px-2.5 py-1 rounded bg-[var(--secondary)] border border-[var(--border)] disabled:opacity-40">← 上一页</button>
+        <button onclick="go(idx + 1)" id="b-next" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40">下一页 →</button>
+      </div>
+    </div>
+    <nav id="tabs-bar" class="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs"></nav>
+  </header>
+
+  <main id="grid-3col" class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch"></main>
+
+  <script>
+    const TOPIC = {
+      title: '示例专题标题',
+      vscodeBase: '', // 可选关联源码 URI
+      slides: [
+        {
+          tab: '1. 核心矛盾与内存结构',
+          col1Title: '为什么存在这个机制？',
+          col1Body: '直击底层设计原因与对抗场景。',
+          col1List: ['关键前置条件 A', '关键前置条件 B'],
+          col2Items: [
+            { title: '核心表达式 / 伪代码特征', line: null, code: 'counter = (serial + 2U) & 0x00ffffffU;', desc: '人话拆解每一位的物理含义。' }
+          ],
+          col3Html: '<div class="text-xs text-[var(--muted-foreground)]">此处放置本步专属交互推演沙盘或内存字节对齐表</div>'
+        }
+      ]
+    };
+
+    let idx = 0;
+    function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function go(n) {
+      idx = Math.max(0, Math.min(TOPIC.slides.length - 1, n));
+      document.getElementById('topic-title').textContent = TOPIC.title;
+      document.getElementById('b-prev').disabled = idx === 0;
+      document.getElementById('b-next').disabled = idx === TOPIC.slides.length - 1;
+      document.getElementById('tabs-bar').innerHTML = TOPIC.slides.map((s, i) =>
+        `<button onclick="go(${i})" class="${i === idx ? 'px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'px-2.5 py-1 rounded bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]'} shrink-0">${esc(s.tab)}</button>`
+      ).join('');
+
+      const sl = TOPIC.slides[idx];
+      document.getElementById('grid-3col').innerHTML =
+        `<section class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5"><span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)]">🧭 原理动机 &amp; 脉络</span><h2 class="text-sm md:text-base font-semibold">${esc(sl.col1Title)}</h2><p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(sl.col1Body)}</p><div class="space-y-1.5 pt-1">${sl.col1List.map(x => `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)] text-xs">${esc(x)}</div>`).join('')}</div></section>` +
+        `<section class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5"><span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-4)]">🔑 题眼拆解 &amp; 逆向特征</span>${sl.col2Items.map(it => `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1.5"><div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold">${esc(it.title)}</span>${it.line && TOPIC.vscodeBase ? `<a href="${TOPIC.vscodeBase}:${it.line}:1" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-xs text-[var(--primary)] no-underline">📍 L${it.line} ↗</a>` : ''}</div><div class="p-2 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-xs text-[var(--chart-4)] overflow-x-auto">${esc(it.code)}</div><p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(it.desc)}</p></div>`).join('')}</section>` +
+        `<section class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5"><span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">🔬 空间结构 &amp; 交互推演</span>${sl.col3Html}</section>`;
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'ArrowRight') go(idx + 1);
+      if (e.key === 'ArrowLeft') go(idx - 1);
+    });
+    go(0);
+  </script>
+</body>
+</html>
