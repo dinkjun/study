@@ -177,8 +177,8 @@
     <div id="left-resizer" class="hidden lg:block pane-resizer" title="左右拖动可调节调用树宽度"></div>
 
     <!-- 中列（主视觉核心，收起左右栏后自动 100% 铺满全屏） -->
-    <section id="center-scroll" class="flex-1 min-w-0 overflow-y-auto p-3.5 md:p-5 pb-36 space-y-3.5">
-      <div id="center-frame" class="max-w-[1460px] mx-auto space-y-3.5"></div>
+    <section id="center-scroll" class="flex-1 min-w-0 overflow-y-auto p-2.5 md:p-3 pb-32 space-y-3">
+      <div id="center-frame" class="max-w-[1520px] mx-auto space-y-3"></div>
     </section>
 
     <!-- 右栏拖拽调宽分隔条 -->
@@ -256,8 +256,9 @@
     let useSnapshotPath = safeGet(STORAGE_PREFIX + '_snap') === '1';
 
     let leftOpen = safeGet(STORAGE_PREFIX + '_left') !== '0';
-    let rightOpen = safeGet(STORAGE_PREFIX + '_right') !== '0';
-    let prevBeforeZen = { left: true, right: true };
+    // 默认收起右侧辅助栏（保留贴边展开耳标 ]），把宝贵横向空间全让给「左演示动图 + 右操控与代码」一屏双栏
+    let rightOpen = safeGet(STORAGE_PREFIX + '_right') === '1';
+    let prevBeforeZen = { left: true, right: false };
     let leftWidth = parseInt(safeGet(STORAGE_PREFIX + '_lw') || '265', 10);
     let rightWidth = parseInt(safeGet(STORAGE_PREFIX + '_rw') || '300', 10);
     const FONT_STEPS = [12.5, 13.5, 15, 16.5];
@@ -737,7 +738,7 @@
         badgeCls  = 'bg-[#238636] text-white';
         extraAnim = 'mem-card-active';
       } else if (node.tone === 'shadowed') {
-        borderCls = 'border border-dashed border-[#484f58] bg-[#12151a] opacity-65';
+        borderCls = 'border border-dashed border-[#484f58] bg-[#12151a] opacity-60';
         headerBg  = 'bg-[#1b1f24] text-[#8b949e]';
         badgeCls  = 'bg-[#30363d] text-[#8b949e]';
       } else if (node.tone === 'self_loop' || node.tone === 'leaked') {
@@ -749,20 +750,19 @@
       }
 
       const topBadge = isStaging
-        ? `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${badgeCls}">🎯 栈指针 e 指这</span>`
-        : (node.badge ? `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${badgeCls}">${esc(node.badge)}</span>` : '');
+        ? `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${badgeCls} truncate">🎯 e指这</span>`
+        : (node.badge ? `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${badgeCls} truncate" title="${esc(node.badge)}">${esc(node.badge)}</span>` : '');
 
       return (
-        `<div class="shrink-0 w-[238px] rounded-xl ${borderCls} ${extraAnim} overflow-hidden font-mono text-xs shadow-sm">` +
-          `<div class="px-2.5 py-1.5 ${headerBg} border-b border-[#30363d] flex items-center justify-between gap-1">` +
-            `<span class="font-bold">🗄️ ${esc(node.addr)}</span>` +
+        `<div title="${esc(node.heapCopyHint || node.slotNo || 'prop_entry_t (24B)')}" class="w-[174px] rounded-xl ${borderCls} ${extraAnim} overflow-hidden font-mono text-xs shadow-sm">` +
+          `<div class="px-2 py-1 ${headerBg} border-b border-[#30363d] flex items-center justify-between gap-1">` +
+            `<span class="font-bold shrink-0">🗄️${esc(node.addr)}</span>` +
             `${topBadge}` +
           `</div>` +
-          `<div class="px-2.5 py-1 text-[11px] text-[#8b949e] border-b border-[#262c34] font-sans">${esc(node.slotNo || 'prop_entry_t (24B)')}</div>` +
-          `<div class="p-2 space-y-1 text-[11.5px]">` +
-            `<div class="flex items-baseline gap-1.5"><span class="text-[#8b949e] shrink-0">+0 key :</span><span class="text-[#ce9178] truncate" title="${esc(node.keyStr)}">${esc(node.keyStr)}</span></div>` +
-            `<div class="flex items-baseline gap-1.5"><span class="text-[#8b949e] shrink-0">+8 val :</span><span class="text-[#a5d6ff] truncate" title="${esc(node.valStr)}">${esc(node.valStr)}</span></div>` +
-            `<div class="flex items-baseline gap-1.5 pt-0.5 border-t border-[#262c34]"><span class="text-[#8b949e] shrink-0">+16 next:</span><span class="${nextCls} font-semibold truncate">${esc(node.nextVal)}</span></div>` +
+          `<div class="px-2 py-1.5 space-y-0.5 text-[11px] leading-[1.45]">` +
+            `<div class="flex items-baseline gap-1"><span class="text-[#8b949e] shrink-0">key:</span><span class="text-[#ce9178] truncate" title="${esc(node.keyStr)}">${esc(node.keyStr)}</span></div>` +
+            `<div class="flex items-baseline gap-1"><span class="text-[#8b949e] shrink-0">val:</span><span class="text-[#a5d6ff] truncate" title="${esc(node.valStr)}">${esc(node.valStr)}</span></div>` +
+            `<div class="flex items-baseline gap-1 pt-0.5 border-t border-[#262c34]"><span class="text-[#8b949e] shrink-0">next:</span><span class="${nextCls} font-bold truncate">${esc(node.nextVal)}</span></div>` +
           `</div>` +
         `</div>`
       );
@@ -776,20 +776,20 @@
       const has4 = forClause.includes('4');
       const isExit = forClause === 'exit';
       const pill = (active, danger, text) => {
-        if (danger) return `<span class="px-2 py-0.5 rounded bg-[#3d1a1f] border border-[#f85149] text-[#ff7b72] font-semibold">${text}</span>`;
-        if (active) return `<span class="px-2 py-0.5 rounded bg-[#2e2147] border border-[#a371f7] text-[#d2a8ff] font-semibold">${text}</span>`;
-        return `<span class="px-2 py-0.5 rounded bg-[#1b1f24] border border-[#30363d] text-[#6e7681]">${text}</span>`;
+        if (danger) return `<span class="px-1.5 py-0.5 rounded bg-[#3d1a1f] border border-[#f85149] text-[#ff7b72] font-semibold">${text}</span>`;
+        if (active) return `<span class="px-1.5 py-0.5 rounded bg-[#2e2147] border border-[#a371f7] text-[#d2a8ff] font-semibold">${text}</span>`;
+        return `<span class="px-1.5 py-0.5 rounded bg-[#1b1f24] border border-[#30363d] text-[#6e7681]">${text}</span>`;
       };
       return (
-        `<div class="flex flex-wrap items-center gap-1.5 text-xs pt-1 font-mono">` +
-          `<span class="font-sans text-[var(--muted-foreground)]">🔄 for 循环拍点灯：</span>` +
-          `${pill(has1, false, '① 初次赋初值')}` +
+        `<div class="flex flex-wrap items-center gap-1 text-[11px] pt-1 font-mono">` +
+          `<span class="font-sans text-[#8b949e]">🔄 for拍点:</span>` +
+          `${pill(has1, false, '①赋初值')}` +
           `<span class="text-[#6e7681]">➔</span>` +
-          `${pill(has2, isExit, isExit ? '② 条件判空 == NULL (假! 刹停退出)' : '② 条件判空 != NULL (真)')}` +
+          `${pill(has2, isExit, isExit ? '②判空==NULL(刹停)' : '②判空!=NULL')}` +
           `<span class="text-[#6e7681]">➔</span>` +
-          `${pill(has4, false, '④ 执行大括号循环体')}` +
+          `${pill(has4, false, '④循环体')}` +
           `<span class="text-[#6e7681]">➔</span>` +
-          `${pill(has3, false, '③ 步进 (i++ 或 e = e->next)')}` +
+          `${pill(has3, false, '③步进跳格')}` +
         `</div>`
       );
     }
@@ -805,18 +805,21 @@
 
       const relatedPills = (mod.relatedNodes || []).map(rn => {
         const isCur = rn.id === cur.id;
-        return `<button onclick="jumpFromAnimNode('${rn.id}')" class="px-2 py-0.5 rounded font-mono text-[11px] border ${isCur ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--primary)]'}">${esc(rn.label)}</button>`;
+        return `<button onclick="jumpFromAnimNode('${rn.id}')" class="px-2 py-0.5 rounded font-mono text-[11px] border cursor-pointer ${isCur ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--primary)]'}">${esc(rn.label)}</button>`;
       }).join('');
 
       const headerBar =
-        `<div class="px-3.5 py-2.5 bg-[var(--secondary)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">` +
-          `<div class="flex flex-wrap items-center gap-2 min-w-0">` +
-            `<span class="text-xs md:text-sm font-semibold text-[var(--primary)]">${esc(mod.title)}</span>` +
+        `<div class="px-3 py-2 bg-[var(--secondary)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">` +
+          `<div class="flex flex-wrap items-center gap-1.5 min-w-0">` +
+            `<span class="text-xs font-semibold text-[var(--primary)]">🎬 左图右码动态内存沙盘</span>` +
             `<div class="hidden xl:flex items-center gap-1">${relatedPills}</div>` +
           `</div>` +
-          `<button onclick="toggleAnimPanel()" class="px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-xs font-medium cursor-pointer shrink-0">` +
-            `${animOpen ? '▲ 收起动图沙盘 (M)' : '▼ 展开四幕动态内存沙盘 (M)'}` +
-          `</button>` +
+          `<div class="flex items-center gap-1.5">` +
+            `${vsBtn(cur.defLine, cur.fn + ' L' + cur.defLine)}` +
+            `<button onclick="toggleAnimPanel()" class="px-2.5 py-0.5 rounded-md bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-xs font-medium cursor-pointer shrink-0">` +
+              `${animOpen ? '▲ 收起动图看下方全行精注 (M)' : '▼ 展开左图右码动态沙盘 (M)'}` +
+            `</button>` +
+          `</div>` +
         `</div>`;
 
       if (!animOpen) {
@@ -826,74 +829,81 @@
         };
       }
 
-      // 1. 幕切换标签
+      // ================= 右栏（5列）：幕切换 + 操控台 + 合并式联动 C 代码窗 =================
+      const SHORT_TAB_NAMES = {
+        'act1_build': '① 循环建表(14拍)',
+        'act2_override': '② 同名覆盖(5拍)',
+        'act3_traverse': '③ for遍历(8拍)',
+        'act4_bug': '💥 写反死循环(4拍)'
+      };
       const actTabsHtml = mod.acts.map(a => {
         const isAct = a.key === act.key;
         const isBug = a.key === 'act4_bug';
-        let cls = 'bg-[var(--secondary)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--primary)]';
+        let cls = 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--primary)]';
         if (isAct && isBug) cls = 'bg-[#da3633] text-white border-[#f85149] font-semibold';
         else if (isAct) cls = 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold';
-        return `<button onclick="switchAnimAct('${a.key}')" class="px-3 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${cls}">${esc(a.tabLabel)}</button>`;
+        return `<button onclick="switchAnimAct('${a.key}')" class="px-2 py-1 rounded-md border text-xs transition-colors cursor-pointer ${cls}">${esc(SHORT_TAB_NAMES[a.key] || a.tabLabel)}</button>`;
       }).join('');
 
-      // 2. 进度圆点条
       const scrubberHtml = act.frames.map((f, idx) => {
         const isHere = idx === safeIdx;
         let dotCls = 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:border-[var(--primary)]';
-        if (isHere) {
-          dotCls = 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold';
-        } else if (f.tone === 'key1') {
-          dotCls = 'bg-[#12261e] text-[#7ee787] border-[#2ea043]';
-        } else if (f.tone === 'key2') {
-          dotCls = 'bg-[#2b2111] text-[#ffa657] border-[#bb8009]';
-        } else if (f.tone === 'danger') {
-          dotCls = 'bg-[#2d1519] text-[#ff7b72] border-[#f85149]';
-        }
-        return `<button onclick="goAnimFrame(${idx})" title="第 ${idx + 1} 拍：${esc(f.tag)}" class="w-6 h-6 rounded text-[11px] font-mono border cursor-pointer ${dotCls}">${idx + 1}</button>`;
+        if (isHere) dotCls = 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold';
+        else if (f.tone === 'key1') dotCls = 'bg-[#12261e] text-[#7ee787] border-[#2ea043]';
+        else if (f.tone === 'key2') dotCls = 'bg-[#2b2111] text-[#ffa657] border-[#bb8009]';
+        else if (f.tone === 'danger') dotCls = 'bg-[#2d1519] text-[#ff7b72] border-[#f85149]';
+        return `<button onclick="goAnimFrame(${idx})" title="第 ${idx + 1} 拍：${esc(f.tag)}" class="w-5 h-5 rounded text-[11px] font-mono border cursor-pointer flex items-center justify-center ${dotCls}">${idx + 1}</button>`;
       }).join('');
 
-      // 3. 本拍解说横幅样式
-      let bannerStyle = 'border-[#388bfd] bg-[#13233a]/60';
-      let tagStyle    = 'bg-[#1f6feb] text-white';
-      if (frame.tone === 'key1') { bannerStyle = 'border-[#3fb950] bg-[#12261e]/80'; tagStyle = 'bg-[#238636] text-white'; }
-      else if (frame.tone === 'key2') { bannerStyle = 'border-[#d29922] bg-[#2b2111]/80'; tagStyle = 'bg-[#9e6a03] text-white'; }
-      else if (frame.tone === 'cursor') { bannerStyle = 'border-[#a371f7] bg-[#231938]/80'; tagStyle = 'bg-[#8957e5] text-white'; }
-      else if (frame.tone === 'danger') { bannerStyle = 'border-[#f85149] bg-[#2d1519]/85'; tagStyle = 'bg-[#da3633] text-white'; }
-
-      // 4. 迷你联动代码窗
-      const paneColsCls = act.codePanes.length > 1 ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1';
-      const miniCodeHtml = act.codePanes.map((pane, pIdx) => {
-        const spanCls = act.codePanes.length > 1 ? (pIdx === 0 ? 'xl:col-span-5' : 'xl:col-span-7') : '';
+      // 将当前幕关联的 1~2 段函数合并进同一个紧凑代码窗，彻底消灭上下双代码框占高
+      const unifiedCodeSections = act.codePanes.map((pane, pIdx) => {
         const jumpBtn = (pane.jumpNodeId && pane.jumpNodeId !== cur.id && NODE_MAP[pane.jumpNodeId])
-          ? `<button onclick="jumpFromAnimNode('${pane.jumpNodeId}')" class="px-2 py-0.5 rounded bg-[#264f78] hover:bg-[#31689e] text-white text-[11px] font-sans cursor-pointer">切到此函数完整精注 ➔</button>`
+          ? `<button onclick="jumpFromAnimNode('${pane.jumpNodeId}')" class="px-1.5 py-0.2 rounded bg-[#264f78] hover:bg-[#31689e] text-white text-[10.5px] font-sans cursor-pointer shrink-0">切到此帧 ➔</button>`
           : '';
+        const sectionHeader =
+          `<div class="px-2.5 py-1 bg-[#252526] ${pIdx > 0 ? 'border-t' : ''} border-b border-[#333333] flex items-center justify-between gap-1 text-[11.5px]">` +
+            `<span class="font-mono font-semibold text-[#dcdcaa] truncate">${esc(pane.title)}</span>` +
+            `${jumpBtn}` +
+          `</div>`;
         const rowsHtml = pane.rows.map(r => {
           const key = r.line !== undefined ? r.line : r.pseudoTag;
           const raw = r.code !== undefined ? r.code : r.pseudoCode;
           const active = execSet.has(key);
           const rowBg = active ? 'bg-[#d29922]/25 border-l-4 border-[#ffa657]' : 'border-l-4 border-transparent';
           const ptr = active ? '▶' : ' ';
-          const lnLabel = r.line !== undefined ? String(r.line) : r.pseudoTag;
+          const lnCell = r.line !== undefined
+            ? `<a href="${activeBase()}:${r.line}:1" title="跳到 VS Code L${r.line}" class="w-8 shrink-0 text-right ${active ? 'text-[#ffa657] font-bold' : 'text-[#858585]'} hover:text-[#58a6ff] no-underline select-none text-[11px]">${r.line}</a>`
+            : `<span class="w-8 shrink-0 text-right text-[#ff7b72] select-none text-[10.5px]">${esc(r.pseudoTag)}</span>`;
           return (
-            `<div class="px-2.5 py-0.5 flex items-baseline gap-2 font-mono text-xs leading-[1.62] ${rowBg}">` +
-              `<span class="w-3 shrink-0 text-[#ffa657] font-bold select-none">${ptr}</span>` +
-              `<span class="w-10 shrink-0 text-right text-[#858585] select-none text-[11px]">${esc(lnLabel)}</span>` +
+            `<div class="px-2 py-[1.5px] flex items-baseline gap-1.5 font-mono text-[12px] leading-[1.52] ${rowBg}">` +
+              `<span class="w-2.5 shrink-0 text-[#ffa657] font-bold select-none text-[11px]">${ptr}</span>` +
+              `${lnCell}` +
               `<div class="flex-1 min-w-0 whitespace-pre-wrap break-words">${highlightC(raw)}</div>` +
             `</div>`
           );
         }).join('');
-        return (
-          `<div class="${spanCls} vsc-editor rounded-lg border border-[#30363d] overflow-hidden">` +
-            `<div class="px-2.5 py-1.5 bg-[#252526] border-b border-[#333333] flex items-center justify-between gap-2 text-xs text-[#cccccc]">` +
-              `<span class="font-mono font-semibold text-[#dcdcaa] truncate">${esc(pane.title)}</span>` +
-              `${jumpBtn}` +
-            `</div>` +
-            `<div class="py-1">${rowsHtml}</div>` +
-          `</div>`
-        );
+        return sectionHeader + `<div class="py-0.5">${rowsHtml}</div>`;
       }).join('');
 
-      // 5. 区域 1：全局静态区
+      const rightControlAndCodeCol =
+        `<div class="md:col-span-5 flex flex-col gap-2 min-w-0">` +
+          `<div class="p-2.5 rounded-xl bg-[var(--secondary)] border border-[var(--card-border)] space-y-2">` +
+            `<div class="flex flex-wrap items-center gap-1">${actTabsHtml}</div>` +
+            `<div class="flex flex-wrap items-center gap-1.5 text-xs">` +
+              `<button onclick="resetAnimAct()" title="重置回第 1 拍" class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">⏮</button>` +
+              `<button onclick="stepAnimFrame(-1)" ${safeIdx === 0 ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-40 cursor-pointer">◀ 上一拍</button>` +
+              `<button onclick="toggleAnimPlay()" class="px-2.5 py-1 rounded border ${animPlaying ? 'bg-[#9e6a03] text-white border-[#d29922]' : 'bg-[var(--card)] border-[var(--primary)] text-[var(--primary)]'} font-semibold cursor-pointer">${animPlaying ? '⏸ 暂停' : '▶ 慢放'}</button>` +
+              `<button onclick="stepAnimFrame(1)" ${safeIdx >= act.frames.length - 1 ? 'disabled' : ''} class="flex-1 py-1 px-3 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-95 disabled:opacity-40 cursor-pointer text-center">下一拍 (.) ▶</button>` +
+              `<button onclick="toggleAnimSpeed()" title="切换慢放间隔" class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">${animIntervalMs === 1750 ? '1.8s' : '1.1s'}</button>` +
+            `</div>` +
+            `<div class="flex flex-wrap items-center gap-1 pt-0.5">${scrubberHtml}</div>` +
+          `</div>` +
+          `<div class="vsc-editor rounded-xl border border-[#30363d] overflow-hidden shadow-sm">` +
+            `${unifiedCodeSections}` +
+          `</div>` +
+        `</div>`;
+
+      // ================= 左栏（7列）：一屏集成的演示动图舞台（全局区 + 栈区 + 自动折行堆链表 + 本拍解说） =================
       const g = frame.globals;
       const headBoxCls = g.headChanged
         ? 'border-2 border-[#ffa657] bg-[#2b2111] mem-card-active'
@@ -902,112 +912,103 @@
         ? 'border-2 border-[#3fb950] bg-[#12261e] mem-card-active'
         : 'border border-[#3c444d] bg-[#161b22]';
 
-      const globalZoneHtml =
-        `<div class="lg:col-span-5 rounded-xl border border-[var(--border)] bg-[#0d1117] p-3 space-y-2">` +
-          `<div class="flex items-center justify-between text-xs">` +
-            `<span class="font-semibold text-[#58a6ff]">🏛️ 区域 1：全局静态区（程序活着就一直在）</span>` +
-            `<span class="text-[11px] font-mono text-[#8b949e]">L229–L230</span>` +
-          `</div>` +
-          `<div class="grid grid-cols-2 gap-2 font-mono">` +
-            `<div class="p-2.5 rounded-lg ${headBoxCls} space-y-1">` +
-              `<div class="flex items-center justify-between text-[11px] text-[#8b949e]"><span>g_prop_table</span>${g.headChanged ? '<span class="px-1 rounded bg-[#9e6a03] text-white font-sans">刚改写!</span>' : ''}</div>` +
-              `<div class="text-sm font-bold ${g.headVal === 'NULL' ? 'text-[#8b949e]' : 'text-[#ffa657]'}">${esc(g.headVal)}</div>` +
-              `<div class="text-[11px] font-sans text-[#8b949e]">唯一车头便签 (8B指针)</div>` +
-            `</div>` +
-            `<div class="p-2.5 rounded-lg ${cntBoxCls} space-y-1">` +
-              `<div class="flex items-center justify-between text-[11px] text-[#8b949e]"><span>g_prop_count</span>${g.countChanged ? '<span class="px-1 rounded bg-[#238636] text-white font-sans">+1</span>' : ''}</div>` +
-              `<div class="text-sm font-bold text-[#7ee787]">${g.countVal}</div>` +
-              `<div class="text-[11px] font-sans text-[#8b949e]">已入表节点总数 (int)</div>` +
-            `</div>` +
-          `</div>` +
-          `<div class="px-2.5 py-1.5 rounded bg-[#161b22] border border-[#262c34] text-xs text-[#c9d1d9]">📖 ${esc(g.roRow || '')}</div>` +
-        `</div>`;
-
-      // 6. 区域 2：当前函数调用栈区
       const stackCardsHtml = (frame.stackFrames || []).map(sf => {
         if (sf.status === 'popped') {
-          return `<div class="px-3 py-2 rounded-lg border border-dashed border-[#484f58] bg-[#14181e] text-xs text-[#8b949e]">💨 <strong class="text-[#c9d1d9]">${esc(sf.fn)}</strong> 已随函数返回销毁回收（里面的临时变量 e 消失了，但右边堆区造好的储物柜还在！）</div>`;
+          return `<div class="px-2.5 py-1.5 rounded-lg border border-dashed border-[#484f58] bg-[#14181e] text-xs text-[#8b949e]">💨 <strong class="text-[#c9d1d9]">${esc(sf.fn)}</strong> 已销毁（临时变量 e 消失，堆柜完好保留）</div>`;
         }
         const varsHtml = (sf.vars || []).map(v =>
-          `<div class="px-2.5 py-1 rounded border ${v.highlight ? 'border-[#a371f7] bg-[#261b3d] text-[#e6edf3]' : 'border-[#30363d] bg-[#0d1117] text-[#c9d1d9]'} font-mono text-xs flex flex-wrap items-center gap-1.5">` +
-            `<span class="text-[#9cdcfe]">${esc(v.name)}</span><span>=</span><span class="font-bold text-[#ffa657]">${esc(v.val)}</span>` +
+          `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded border ${v.highlight ? 'border-[#a371f7] bg-[#261b3d] text-[#e6edf3]' : 'border-[#30363d] bg-[#0d1117] text-[#c9d1d9]'} font-mono text-xs">` +
+            `<span class="text-[#9cdcfe]">${esc(v.name)}</span>=<span><strong class="text-[#ffa657]">${esc(v.val)}</strong></span>` +
             `${v.note ? `<span class="font-sans text-[11px] text-[#d2a8ff]">(${esc(v.note)})</span>` : ''}` +
-          `</div>`
+          `</span>`
         ).join('');
         return (
-          `<div class="p-2.5 rounded-lg border border-[#30363d] bg-[#161b22] space-y-1.5">` +
-            `<div class="text-xs font-mono font-semibold text-[#d2a8ff]">⚡ ${esc(sf.fn)}</div>` +
-            `<div class="flex flex-wrap gap-2">${varsHtml}</div>` +
+          `<div class="px-2.5 py-1.5 rounded-lg border border-[#30363d] bg-[#161b22] flex flex-wrap items-center gap-1.5">` +
+            `<span class="text-xs font-mono font-semibold text-[#d2a8ff] shrink-0">⚡${esc(sf.fn)}:</span>` +
+            `${varsHtml}` +
           `</div>`
         );
       }).join('');
 
-      const stackZoneHtml =
-        `<div class="lg:col-span-7 rounded-xl border border-[var(--border)] bg-[#0d1117] p-3 space-y-2">` +
-          `<div class="flex items-center justify-between text-xs">` +
-            `<span class="font-semibold text-[#d2a8ff]">⚡ 区域 2：函数调用栈区 Stack（临时工作台 · 函数 return 即销毁）</span>` +
-            `<span class="text-[11px] text-[#8b949e]">局部变量 i / 临时指针 e 住这里</span>` +
+      const topZonesRow =
+        `<div class="grid grid-cols-1 sm:grid-cols-12 gap-2">` +
+          `<div class="sm:col-span-5 rounded-xl border border-[#30363d] bg-[#0d1117] p-2.5 space-y-1.5">` +
+            `<div class="flex items-center justify-between text-xs">` +
+              `<span class="font-semibold text-[#58a6ff]">🏛️ 1. 全局静态区 (常驻)</span>` +
+              `<span class="text-[10.5px] font-mono text-[#8b949e]">L229-230</span>` +
+            `</div>` +
+            `<div class="grid grid-cols-2 gap-1.5 font-mono">` +
+              `<div class="px-2 py-1.5 rounded-lg ${headBoxCls}">` +
+                `<div class="flex items-center justify-between text-[10.5px] text-[#8b949e]"><span>g_prop_table</span>${g.headChanged ? '<span class="px-1 rounded bg-[#9e6a03] text-white font-sans text-[10px]">改!</span>' : ''}</div>` +
+                `<div class="text-xs md:text-sm font-bold ${g.headVal === 'NULL' ? 'text-[#8b949e]' : 'text-[#ffa657]'}">${esc(g.headVal)}</div>` +
+              `</div>` +
+              `<div class="px-2 py-1.5 rounded-lg ${cntBoxCls}">` +
+                `<div class="flex items-center justify-between text-[10.5px] text-[#8b949e]"><span>g_prop_count</span>${g.countChanged ? '<span class="px-1 rounded bg-[#238636] text-white font-sans text-[10px]">+1</span>' : ''}</div>` +
+                `<div class="text-xs md:text-sm font-bold text-[#7ee787]">${g.countVal}</div>` +
+              `</div>` +
+            `</div>` +
           `</div>` +
-          `<div class="space-y-2">${stackCardsHtml}</div>` +
+          `<div class="sm:col-span-7 rounded-xl border border-[#30363d] bg-[#0d1117] p-2.5 space-y-1.5">` +
+            `<div class="flex items-center justify-between text-xs">` +
+              `<span class="font-semibold text-[#d2a8ff]">⚡ 2. 函数栈帧 Stack (return 即销毁)</span>` +
+              `<span class="text-[10.5px] text-[#8b949e]">临时游标住这</span>` +
+            `</div>` +
+            `<div class="space-y-1">${stackCardsHtml}</div>` +
+          `</div>` +
         `</div>`;
 
-      // 7. 区域 3：堆内存储物柜链条区
-      let heapTrackHtml = '';
+      // 区域 3：支持自动折行（零横向滚动条）的堆内存链条画布
+      let heapItemsHtml = '';
       const st = frame.stagingNode;
       const ch = frame.chainNodes || [];
       const lk = frame.leakedNodes || [];
 
       if (st) {
-        heapTrackHtml += renderHeapCabinetCard(st, true);
+        heapItemsHtml += renderHeapCabinetCard(st, true);
         if (st.nextLinkedToOldHead) {
-          heapTrackHtml +=
-            `<div class="shrink-0 flex flex-col items-center justify-center px-2 text-xs font-mono text-[#7ee787]">` +
-              `<span class="px-2 py-0.5 rounded bg-[#193823] border border-[#3fb950] font-sans text-[11px] font-semibold">★ L246 先拉住旧表头!</span>` +
-              `<span class="text-base font-bold tracking-tighter">═══ ${esc(st.nextVal)} ═══▶</span>` +
+          heapItemsHtml +=
+            `<div class="flex flex-col items-center justify-center px-1 text-xs font-mono text-[#7ee787]">` +
+              `<span class="px-1.5 py-0.5 rounded bg-[#193823] border border-[#3fb950] font-sans text-[10.5px] font-semibold">★L246拉旧头</span>` +
+              `<span class="text-xs font-bold">══${esc(st.nextVal)}══▶</span>` +
             `</div>`;
         } else {
-          heapTrackHtml +=
-            `<div class="shrink-0 flex flex-col items-center justify-center px-2.5 text-xs text-[#8b949e]">` +
-              `<span class="px-2 py-0.5 rounded bg-[#161b22] border border-dashed border-[#484f58] text-[11px]">next 暂为 NULL (尚未挂钩)</span>` +
-              `<span class="text-[11px] mt-1 text-[#ffa657]">右侧旧表头仍由 g_prop_table 牵着 ↓</span>` +
+          heapItemsHtml +=
+            `<div class="flex flex-col items-center justify-center px-1.5 text-xs text-[#8b949e]">` +
+              `<span class="px-1.5 py-0.5 rounded bg-[#161b22] border border-dashed border-[#484f58] text-[10.5px]">尚未挂钩</span>` +
             `</div>`;
         }
       }
 
-      // 现有主链表入口箭头
-      heapTrackHtml +=
-        `<div class="shrink-0 flex flex-col items-center justify-center px-2 py-2 rounded-lg bg-[#1b222c] border border-[#388bfd] text-xs font-mono">` +
-          `<span class="text-[11px] font-sans text-[#8b949e]">全局表头便签</span>` +
-          `<span class="font-bold text-[#58a6ff]">g_prop_table</span>` +
-          `<span class="text-[#ffa657] font-bold">${esc(g.headVal)} ══▶</span>` +
+      heapItemsHtml +=
+        `<div class="px-2 py-2 rounded-lg bg-[#1b222c] border border-[#388bfd] text-xs font-mono flex flex-col items-center justify-center">` +
+          `<span class="text-[10px] font-sans text-[#8b949e]">车头便签</span>` +
+          `<span class="font-bold text-[#58a6ff] text-[11.5px]">g_prop_table</span>` +
+          `<span class="text-[#ffa657] font-bold text-xs">${esc(g.headVal)} ══▶</span>` +
         `</div>`;
 
       if (ch.length === 0) {
-        heapTrackHtml +=
-          `<div class="shrink-0 px-4 py-5 rounded-xl border border-dashed border-[#484f58] bg-[#161b22] font-mono text-xs text-[#8b949e] flex items-center">` +
-            `🛑 NULL (0x0 · 当前链表为空)` +
+        heapItemsHtml +=
+          `<div class="px-3.5 py-4 rounded-xl border border-dashed border-[#484f58] bg-[#161b22] font-mono text-xs text-[#8b949e]">` +
+            `🛑 NULL (空链表)` +
           `</div>`;
       } else {
         ch.forEach((nd) => {
-          heapTrackHtml += renderHeapCabinetCard(nd, false);
+          heapItemsHtml += renderHeapCabinetCard(nd, false);
           if (nd.tone === 'self_loop') {
-            heapTrackHtml +=
-              `<div class="shrink-0 px-3 py-3 rounded-xl border-2 border-[#f85149] bg-[#2d1519] text-xs font-mono text-[#ff7b72] flex flex-col items-center justify-center gap-1 mem-card-active">` +
-                `<span class="text-base font-bold">↩️ ↺ 自环死结!</span>` +
-                `<span class="font-sans text-[11px]">next 指回 0x2000 自己</span>` +
-                `<span class="font-sans text-[11px]">永远走不到 NULL!</span>` +
+            heapItemsHtml +=
+              `<div class="px-2.5 py-2 rounded-xl border-2 border-[#f85149] bg-[#2d1519] text-xs font-mono text-[#ff7b72] flex flex-col items-center justify-center mem-card-active">` +
+                `<span class="font-bold">↩️ ↺ 自环死结!</span>` +
+                `<span class="font-sans text-[10.5px]">next 指回自己</span>` +
               `</div>`;
           } else {
-            const hopCls = nd.arrowHop
-              ? 'text-[#d2a8ff] font-bold'
-              : 'text-[#8b949e]';
+            const hopCls = nd.arrowHop ? 'text-[#d2a8ff] font-bold' : 'text-[#8b949e]';
             const hopBadge = nd.arrowHop
-              ? `<span class="px-1.5 py-0.5 rounded bg-[#2e2147] border border-[#a371f7] text-[#d2a8ff] font-sans text-[11px] font-semibold">🏃 e = e->next 跳这!</span>`
-              : `<span class="text-[11px]">next 指针</span>`;
-            heapTrackHtml +=
-              `<div class="shrink-0 flex flex-col items-center justify-center px-1.5 text-xs font-mono ${hopCls}">` +
+              ? `<span class="px-1 py-0.2 rounded bg-[#2e2147] border border-[#a371f7] text-[#d2a8ff] font-sans text-[10px] font-semibold">🏃跳!</span>`
+              : `<span class="text-[10px]">next</span>`;
+            heapItemsHtml +=
+              `<div class="flex flex-col items-center justify-center px-0.5 text-xs font-mono ${hopCls}">` +
                 `${hopBadge}` +
-                `<span class="text-sm font-bold">── ${esc(nd.nextVal)} ──▶</span>` +
+                `<span class="text-xs font-bold">─▶</span>` +
               `</div>`;
           }
         });
@@ -1016,70 +1017,65 @@
           const nullCls = frame.cursorAtNull
             ? 'border-2 border-[#3fb950] bg-[#12261e] text-[#7ee787] mem-card-active'
             : 'border border-dashed border-[#484f58] bg-[#161b22] text-[#8b949e]';
-          heapTrackHtml +=
-            `<div class="shrink-0 px-3.5 py-4 rounded-xl ${nullCls} font-mono text-xs flex flex-col items-center justify-center gap-1">` +
-              `<span class="font-bold text-sm">🛑 NULL (0x0)</span>` +
-              `<span class="font-sans text-[11px]">${frame.cursorAtNull ? '🎯 游标 e 抵达终点，for 刹停退出!' : '链表尾刹车牌'}</span>` +
+          heapItemsHtml +=
+            `<div class="px-3 py-3 rounded-xl ${nullCls} font-mono text-xs flex flex-col items-center justify-center">` +
+              `<span class="font-bold">🛑 NULL</span>` +
+              `<span class="font-sans text-[10.5px]">${frame.cursorAtNull ? '🎯刹停退出!' : '终点牌'}</span>` +
             `</div>`;
         }
       }
 
       if (lk.length > 0) {
-        heapTrackHtml +=
-          `<div class="shrink-0 px-2.5 flex flex-col items-center justify-center text-xs text-[#ff7b72] font-semibold">` +
-            `<span class="text-base">✂️💥</span>` +
-            `<span>彻底断联</span>` +
+        heapItemsHtml +=
+          `<div class="px-1.5 flex flex-col items-center justify-center text-xs text-[#ff7b72] font-semibold">` +
+            `<span>✂️断联</span>` +
           `</div>`;
-        lk.forEach(orphan => { heapTrackHtml += renderHeapCabinetCard(orphan, false); });
+        lk.forEach(orphan => { heapItemsHtml += renderHeapCabinetCard(orphan, false); });
       }
 
-      const heapZoneHtml =
-        `<div class="rounded-xl border border-[var(--border)] bg-[#0d1117] p-3 space-y-2">` +
-          `<div class="flex flex-wrap items-center justify-between gap-2 text-xs">` +
-            `<span class="font-semibold text-[#7ee787]">🏗️ 区域 3：堆内存区 Heap（calloc(1, 24) 造出的独立门牌号储物柜链条 · 从左到右即从车头到车尾）</span>` +
-            `<span class="text-[11px] text-[#8b949e]">提示：按快捷键 Z 收起左右侧栏可全屏平铺整个堆链表</span>` +
+      const heapZoneBox =
+        `<div class="rounded-xl border border-[#30363d] bg-[#0d1117] p-2.5 space-y-2">` +
+          `<div class="flex flex-wrap items-center justify-between gap-1 text-xs">` +
+            `<span class="font-semibold text-[#7ee787]">🏗️ 3. 堆内存区 Heap（独立 24B 储物柜链条 · 从左到右即车头到车尾）</span>` +
+            `<span class="text-[11px] text-[#8b949e]">struct 图纸占 0B，每次 calloc 新造一柜</span>` +
           `</div>` +
-          `<div class="overflow-x-auto py-2 px-1">` +
-            `<div class="flex items-center gap-2 min-w-max">${heapTrackHtml}</div>` +
+          `<div class="flex flex-wrap items-center gap-1.5 py-1">${heapItemsHtml}</div>` +
+        `</div>`;
+
+      // 本拍解说紧贴左栏底部（看动图的同时一眼扫到解说，无需滚轮）
+      let bannerStyle = 'border-[#388bfd] bg-[#13233a]/70';
+      let tagStyle    = 'bg-[#1f6feb] text-white';
+      if (frame.tone === 'key1') { bannerStyle = 'border-[#3fb950] bg-[#12261e]/85'; tagStyle = 'bg-[#238636] text-white'; }
+      else if (frame.tone === 'key2') { bannerStyle = 'border-[#d29922] bg-[#2b2111]/85'; tagStyle = 'bg-[#9e6a03] text-white'; }
+      else if (frame.tone === 'cursor') { bannerStyle = 'border-[#a371f7] bg-[#231938]/85'; tagStyle = 'bg-[#8957e5] text-white'; }
+      else if (frame.tone === 'danger') { bannerStyle = 'border-[#f85149] bg-[#2d1519]/90'; tagStyle = 'bg-[#da3633] text-white'; }
+
+      const narrationBox =
+        `<div class="p-2.5 rounded-xl border-l-4 ${bannerStyle} space-y-1">` +
+          `<div class="flex flex-wrap items-center justify-between gap-1.5">` +
+            `<div class="flex flex-wrap items-center gap-1.5">` +
+              `<span class="px-2 py-0.5 rounded text-[11px] font-semibold ${tagStyle}">第 ${safeIdx + 1}/${act.frames.length} 拍 · ${esc(frame.tag)}</span>` +
+              `<span class="text-xs font-bold text-[#e6edf3]">${esc(frame.headline)}</span>` +
+            `</div>` +
+            `${frame.vsJumpLine ? vsBtn(frame.vsJumpLine, 'L' + frame.vsJumpLine) : ''}` +
           `</div>` +
+          `<p class="text-xs text-[#c9d1d9] leading-relaxed">${esc(frame.detail)}</p>` +
+          `${renderForClauseBar(frame.forClause)}` +
+        `</div>`;
+
+      const leftVisualDiagramCol =
+        `<div class="md:col-span-7 flex flex-col gap-2 min-w-0">` +
+          `${topZonesRow}` +
+          `${heapZoneBox}` +
+          `${narrationBox}` +
         `</div>`;
 
       const fullHtml =
         `<div id="anim-stage-box" class="rounded-xl border-2 border-[var(--primary)] bg-[var(--card)] overflow-hidden shadow-md">` +
           `${headerBar}` +
-          `<div class="p-3.5 space-y-3">` +
-            `<div class="px-3 py-1.5 rounded-lg bg-[var(--secondary)] border border-dashed border-[var(--border)] text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(mod.blueprint)}</div>` +
-
-            `<div class="flex flex-wrap items-center gap-1.5">${actTabsHtml}</div>` +
-
-            `<div class="flex flex-wrap items-center justify-between gap-2 bg-[var(--secondary)] px-3 py-2 rounded-lg border border-[var(--card-border)] text-xs">` +
-              `<div class="flex flex-wrap items-center gap-1.5">` +
-                `<button onclick="resetAnimAct()" class="px-2.5 py-1 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">⏮ 重置</button>` +
-                `<button onclick="stepAnimFrame(-1)" ${safeIdx === 0 ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-40 cursor-pointer">◀ 上一拍 (,)</button>` +
-                `<button onclick="toggleAnimPlay()" class="px-3 py-1 rounded border ${animPlaying ? 'bg-[#9e6a03] text-white border-[#d29922]' : 'bg-[var(--card)] border-[var(--primary)] text-[var(--primary)]'} font-semibold cursor-pointer">${animPlaying ? '⏸ 暂停慢放' : '▶ 自动慢放'}</button>` +
-                `<button onclick="stepAnimFrame(1)" ${safeIdx >= act.frames.length - 1 ? 'disabled' : ''} class="px-3 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-95 disabled:opacity-40 cursor-pointer">下一拍 (.) ▶</button>` +
-                `<button onclick="toggleAnimSpeed()" title="切换自动慢放节奏" class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">${animIntervalMs === 1750 ? '🐢 1.8s/拍' : '⚡ 1.1s/拍'}</button>` +
-              `</div>` +
-              `<div class="flex flex-wrap items-center gap-1">${scrubberHtml}</div>` +
-            `</div>` +
-
-            `<div class="p-3 rounded-xl border-l-4 ${bannerStyle} space-y-1.5">` +
-              `<div class="flex flex-wrap items-center justify-between gap-2">` +
-                `<div class="flex flex-wrap items-center gap-2">` +
-                  `<span class="px-2 py-0.5 rounded text-xs font-semibold ${tagStyle}">第 ${safeIdx + 1} / ${act.frames.length} 拍 · ${esc(frame.tag)}</span>` +
-                  `<span class="text-xs md:text-sm font-bold text-[#e6edf3]">${esc(frame.headline)}</span>` +
-                `</div>` +
-                `${frame.vsJumpLine ? vsBtn(frame.vsJumpLine, '跳 VS Code L' + frame.vsJumpLine) : ''}` +
-              `</div>` +
-              `<p class="text-xs md:text-[13px] text-[#c9d1d9] leading-relaxed">${esc(frame.detail)}</p>` +
-              `${renderForClauseBar(frame.forClause)}` +
-            `</div>` +
-
-            `<div class="grid ${paneColsCls} gap-2.5">${miniCodeHtml}</div>` +
-
-            `<div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5">${globalZoneHtml}${stackZoneHtml}</div>` +
-
-            `${heapZoneHtml}` +
+          `<div class="p-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-start">` +
+            `${leftVisualDiagramCol}` +
+            `${rightControlAndCodeCol}` +
           `</div>` +
         `</div>`;
 
@@ -1183,22 +1179,25 @@
         ? 'px-2.5 py-0.5 rounded bg-[#3b2e12] border border-[#d29922] text-[#ffa657] font-semibold'
         : 'px-2.5 py-0.5 rounded bg-[#333337] hover:bg-[#44444a] text-[#cccccc] border border-[#454545]';
 
-      document.getElementById('center-frame').innerHTML =
-        `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5">` +
-          `<div class="flex flex-wrap items-center justify-between gap-2">` +
-            `<div class="flex flex-wrap items-center gap-2">` +
-              `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">${cur.role === 'leaf' ? '🍃 最底层叶子函数' : (cur.role === 'entry' ? '🚀 顶层总入口' : '🌿 中间调用帧')} · Depth ${cur.depth}</span>` +
-              `<span class="text-xs font-mono text-[var(--muted-foreground)]">L${cur.defLine}–L${cur.endLine} (0 省略全行呈现)</span>` +
-              `${cur.animId ? `<button onclick="toggleAnimPanel()" class="px-2 py-0.5 rounded text-xs font-medium bg-[#1f476b] text-white cursor-pointer">🎬 挂载动态内存沙盘</button>` : ''}` +
+      const topContractCard = (cur.animId && animOpen)
+        ? ''
+        : `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5">` +
+            `<div class="flex flex-wrap items-center justify-between gap-2">` +
+              `<div class="flex flex-wrap items-center gap-2">` +
+                `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">${cur.role === 'leaf' ? '🍃 最底层叶子函数' : (cur.role === 'entry' ? '🚀 顶层总入口' : '🌿 中间调用帧')} · Depth ${cur.depth}</span>` +
+                `<span class="text-xs font-mono text-[var(--muted-foreground)]">L${cur.defLine}–L${cur.endLine} (0 省略全行呈现)</span>` +
+                `${cur.animId ? `<button onclick="toggleAnimPanel()" class="px-2 py-0.5 rounded text-xs font-medium bg-[#1f476b] text-white cursor-pointer">🎬 展开左图右码沙盘 (M)</button>` : ''}` +
+              `</div>` +
+              `<div class="flex flex-wrap items-center gap-1.5">` +
+                `<button onclick="copyAnnotatedFunction()" class="px-2.5 py-1 rounded bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--foreground)]">📋 复制带注释函数</button>` +
+                `${vsBtn(cur.defLine, '在 VS Code 打开 L' + cur.defLine)}` +
+              `</div>` +
             `</div>` +
-            `<div class="flex flex-wrap items-center gap-1.5">` +
-              `<button onclick="copyAnnotatedFunction()" class="px-2.5 py-1 rounded bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--foreground)]">📋 复制带注释函数</button>` +
-              `${vsBtn(cur.defLine, '在 VS Code 打开 L' + cur.defLine)}` +
-            `</div>` +
-          `</div>` +
-          `<p class="text-xs md:text-sm text-[var(--muted-foreground)] leading-relaxed">${fmt(cur.contract)}</p>` +
-        `</div>` +
+            `<p class="text-xs md:text-sm text-[var(--muted-foreground)] leading-relaxed">${fmt(cur.contract)}</p>` +
+          `</div>`;
 
+      document.getElementById('center-frame').innerHTML =
+        `${topContractCard}` +
         `${animRender.html}` +
 
         `<div class="vsc-editor ${blindMode ? 'blind-mode' : ''} rounded-xl border border-[var(--border)] overflow-hidden shadow-sm">` +
