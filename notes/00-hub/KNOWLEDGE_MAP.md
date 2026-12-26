@@ -21,7 +21,7 @@
 
 | 知识点 | 状态 | 实战关联（逆向 / 改机） | 笔记与伴读视图 | 更新日期 |
 | :--- | :---: | :--- | :--- | :---: |
-| 单向链表头插法、`calloc` 清零与 `xstrdup` 堆副本 | `🌱 学习中` | Hydra Loader 运行时属性表 `g_prop_table` 后写覆盖机制 | 关联项目：`projects/hydra-elf-loader/` | 2026-12-24 |
+| 单向链表头插法、`calloc` 清零、`xstrdup` 堆副本与 `for` 游标遍历 | `🌱 学习中` | Hydra Loader 运行时属性表 `g_prop_table` 建表、后写覆盖与 `resetprop_patch_all` 遍历 | 关联项目：`projects/hydra-elf-loader/`（已内嵌四幕动态内存沙盘） | 2026-12-27 |
 | JNI `JNIEnv` 获取、线程附加与反射改写 Java 静态字段 | `🌱 学习中` | Hydra H4/H8 覆写 Zygote 预缓存 `Build.*` 与 `http.agent` | 关联项目：`projects/hydra-elf-loader/` | 2026-12-24 |
 | Linux 直接系统调用 `syscall(__NR_*)` 绕过 libc | `🌱 学习中` | Loader 安全区 `raw_open/read/newfstatat` 防踩自身 Hook | 关联项目：`projects/hydra-elf-loader/` | 2026-12-24 |
 
@@ -49,4 +49,4 @@
 
 | 项目代号 | 原工程路径 | 当前 DFS 栈位置 | 状态 | 最近同步 |
 | :--- | :--- | :--- | :---: | :---: |
-| `hydra-elf-loader` | `\\wsl.localhost\Ubuntu-20.04\home\djcccccc\android\lineage-23.2\system\agentos\loader\elf_loader_hydra_v1.c` | `JNI_OnLoad` → `install_spoof_hooks` → `resetprop_patch_all` → `resetprop_patch_property` (`L445`) | 进行中 | 2026-12-24 |
+| `hydra-elf-loader` | `\\wsl.localhost\Ubuntu-20.04\home\djcccccc\android\lineage-23.2\system\agentos\loader\elf_loader_hydra_v1.c` | `JNI_OnLoad` → `install_spoof_hooks` → `resetprop_patch_all` (`L467`，已挂载左图右码链表沙盘) → `resetprop_patch_property` (`L445`) | 进行中 | 2026-12-27 |
