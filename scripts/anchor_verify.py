@@ -7,6 +7,7 @@ re-mod-study deterministic helper:
 4. reanchor:   Automatically refresh { line: N, code: '...' } line numbers after user adds inline comments in VS Code.
 """
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -81,20 +82,28 @@ def cmd_check(args: argparse.Namespace) -> int:
                         f"...{body[max(0, hit.start()-30):hit.end()+30].strip()}..."
                     )
 
-    # 5. Optional physical source line check
+    # 5. Optional physical source line check (supports both JS { line: N, code: '...' } and JSON {"line": N, "code": "..."})
     checked_anchors = 0
     if args.source:
         src_lines = read_source_lines(Path(args.source))
-        pairs = re.findall(r"\{\s*line:\s*(\d+),\s*code:\s*'((?:\\'|[^'])*)'", html)
-        checked_anchors = len(pairs)
-        for ln_s, raw_code in pairs:
-            ln = int(ln_s)
-            snippet = unescape_js_single(raw_code)
+        pairs_single = [
+            (int(ln_s), unescape_js_single(raw_code))
+            for ln_s, raw_code in re.findall(r"\{\s*line:\s*(\d+),\s*code:\s*'((?:\\'|[^'])*)'", html)
+        ]
+        pairs_json = [
+            (int(m.group(1)), json.loads('"' + m.group(2) + '"').strip())
+            for m in re.finditer(r'"line"\s*:\s*(\d+)\s*,\s*"code"\s*:\s*"((?:\\.|[^"\\])*)"', html)
+        ]
+        for ln, snippet in (pairs_single + pairs_json):
+            checked_anchors += 1
             if ln < 1 or ln > len(src_lines):
                 errors.append(f"Line out of range L{ln} (file has {len(src_lines)} lines): {snippet}")
                 continue
             disk_line = src_lines[ln - 1].strip()
-            if snippet not in disk_line:
+            # Normalize accidental inline whitespace edits when checking identifier prefix
+            norm_disk = re.sub(r"\s+", "", disk_line)
+            norm_snip = re.sub(r"\s+", "", snippet)
+            if snippet not in disk_line and norm_snip not in norm_disk:
                 errors.append(
                     f"Line drift at L{ln}:\n    HTML expects: {snippet}\n    Source has  : {disk_line}"
                 )
