@@ -29,24 +29,56 @@
     .tree-item.is-active { background-color: color-mix(in srgb, var(--primary) 18%, transparent); border-left-color: var(--primary); }
     .tree-item.is-ancestor { background-color: color-mix(in srgb, var(--primary) 7%, transparent); border-left-color: color-mix(in srgb, var(--primary) 45%, transparent); }
 
-    /* 图 2 同款 VS Code Dark+ 沉浸式代码配色块 */
+    /* 图 2 同款 VS Code Dark+ 沉浸式代码配色 */
     .vsc-editor {
       background-color: #1e1e1e;
       color: #d4d4d4;
       font-family: Consolas, "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
     }
-    .vsc-row:hover { background-color: rgba(255, 255, 255, 0.045); }
+    .vsc-row:hover { background-color: rgba(255, 255, 255, 0.05); }
     .vsc-row.is-call-row { background-color: rgba(86, 156, 214, 0.07); }
     .vsc-row.is-call-row:hover { background-color: rgba(86, 156, 214, 0.14); }
-    .tok-kw   { color: #569cd6; } /* static, const, void, int, char, struct, typedef */
-    .tok-ctrl { color: #c586c0; } /* if, else, for, while, return, break, continue */
-    .tok-type { color: #4ec9b0; } /* prop_entry_t, size_t, JNIEnv, jclass, FILE... */
-    .tok-fn   { color: #dcdcaa; } /* 函数名与调用 */
-    .tok-str  { color: #ce9178; } /* 字符串字面量 */
-    .tok-num  { color: #b5cea8; } /* 数字与宏常量 */
-    .tok-var  { color: #9cdcfe; } /* 普通标识符 */
-    .tok-cmt  { color: #6a9955; } /* 图 2 同款护眼绿 // 行尾白话注释 */
-    .tok-pre  { color: #7ca668; } /* 上方铺垫预告注释 */
+    .vsc-row .ask-line-btn { opacity: 0; transition: opacity 0.12s ease; }
+    .vsc-row:hover .ask-line-btn { opacity: 1; }
+    .tok-kw   { color: #569cd6; }
+    .tok-ctrl { color: #c586c0; }
+    .tok-type { color: #4ec9b0; }
+    .tok-fn   { color: #dcdcaa; }
+    .tok-str  { color: #ce9178; }
+    .tok-num  { color: #b5cea8; }
+    .tok-var  { color: #9cdcfe; }
+    .tok-cmt  { color: #6a9955; transition: filter 0.15s ease, opacity 0.15s ease; }
+    .tok-pre  { color: #7ca668; transition: filter 0.15s ease, opacity 0.15s ease; }
+
+    /* 盲测自检模式：模糊遮住中文注释，鼠标移到该行时才清晰浮现，检验是否真懂 */
+    .blind-mode .tok-cmt,
+    .blind-mode .tok-pre {
+      filter: blur(5px);
+      opacity: 0.25;
+      user-select: none;
+    }
+    .blind-mode .vsc-row:hover .tok-cmt,
+    .blind-mode .vsc-row:hover .tok-pre {
+      filter: none;
+      opacity: 1;
+      user-select: text;
+    }
+
+    /* 左右分栏拖拽调宽手柄 */
+    .pane-resizer {
+      width: 4px;
+      cursor: col-resize;
+      background-color: transparent;
+      transition: background-color 0.15s ease;
+      flex-shrink: 0;
+    }
+    .pane-resizer:hover, .pane-resizer.dragging {
+      background-color: var(--primary);
+    }
+    .writing-vertical {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 lg:h-screen lg:flex lg:flex-col">
@@ -56,58 +88,104 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2 min-w-0">
         <span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)]">
-          逐行全量精注 v5 · 一函数一栈帧
+          逐行全量精注 v5
         </span>
-        <span class="font-mono text-xs md:text-sm font-semibold truncate">__SOURCE_FILENAME__</span>
+        <span id="file-title-label" class="font-mono text-xs md:text-sm font-semibold truncate">__SOURCE_FILENAME__</span>
         <span id="progress-badge" class="px-2 py-0.5 rounded text-xs font-mono bg-[var(--secondary)] text-[var(--chart-2)] border border-[var(--card-border)]"></span>
-        <span id="copy-toast" class="hidden px-2 py-0.5 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--success)] border border-[var(--success)]">
-          ✓ 已复制带白话注释的完整函数代码
-        </span>
+        <span id="copy-toast" class="hidden px-2.5 py-0.5 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--success)] border border-[var(--success)]"></span>
       </div>
 
+      <!-- 侧栏收起/专注控制组 + VS Code 联动控制组 -->
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <div class="flex items-center rounded-md bg-[var(--secondary)] p-0.5 border border-[var(--border)]">
+          <button onclick="toggleLeft()" id="btn-top-left" title="开关左侧调用树 (快捷键 [ )" class="px-2 py-0.5 rounded hover:text-[var(--primary)] font-medium">
+            ◧ 左树 [
+          </button>
+          <button onclick="toggleZen()" id="btn-top-zen" title="一键收起左右双栏进入全屏专注看码模式，再按恢复 (快捷键 Z )" class="px-2.5 py-0.5 rounded font-medium hover:text-[var(--primary)]">
+            🧘 专注全屏 (Z)
+          </button>
+          <button onclick="toggleRight()" id="btn-top-right" title="开关右侧栈控制台 (快捷键 ] )" class="px-2 py-0.5 rounded hover:text-[var(--primary)] font-medium">
+            ] 右栏 ◨
+          </button>
+        </div>
+
         <button onclick="selectNode('jni_onload')" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] hover:border-[var(--primary)] font-mono">
-          🚀 回总入口 JNI_OnLoad
+          🚀 总入口
         </button>
         <button onclick="togglePathSource()" id="btn-path-src" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] hover:border-[var(--primary)]">
           💻 跳转源：WSL 原工程
         </button>
         <button onclick="toggleAutoJump()" id="btn-auto-jump" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
-          🔗 切节点自动跳 VS Code：关
+          🔗 自动跳 VS Code：关
         </button>
       </div>
     </div>
 
     <!-- 实时调用栈面包屑 -->
-    <div class="flex items-center gap-1.5 overflow-x-auto py-0.5 text-xs">
-      <span class="text-[var(--muted-foreground)] font-medium shrink-0">📍 当前调用栈：</span>
-      <div id="stack-breadcrumb" class="flex items-center gap-1.5 shrink-0"></div>
+    <div class="flex items-center justify-between gap-2 overflow-x-auto py-0.5 text-xs">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span class="text-[var(--muted-foreground)] font-medium shrink-0">📍 当前调用栈：</span>
+        <div id="stack-breadcrumb" class="flex items-center gap-1.5 shrink-0"></div>
+      </div>
+      <span class="text-[var(--muted-foreground)] hidden xl:inline shrink-0">
+        快捷键：<kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">[</kbd> 左栏 ·
+        <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">]</kbd> 右栏 ·
+        <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">Z</kbd> 专注 ·
+        <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">B</kbd> 盲测 ·
+        <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">Q</kbd> 引用所选提问
+      </span>
     </div>
   </header>
 
-  <!-- 三列主工作台：窄左树(255px) + 超宽中栏全函数精注区(自适应吃满主屏) + 右侧栈导航(300px) -->
-  <main class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[255px_minmax(0,1fr)_305px] gap-0 lg:overflow-hidden">
+  <!-- 主工作台：支持左右独立收起、贴边耳标展开与拖拽调宽的弹性三栏 -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
 
-    <!-- 左列：严格不合并的逐函数 DFS 调用树 -->
-    <aside class="flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-[var(--border)] bg-[var(--card)]">
+    <!-- 左栏收起时的贴边迷你展开耳标 -->
+    <button id="left-ear" onclick="toggleLeft()" title="点击展开左侧 DFS 调用树 (快捷键 [ )" class="hidden shrink-0 w-7 bg-[var(--card)] hover:bg-[var(--secondary)] border-r border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-4">
+      <span>▶</span>
+      <span class="writing-vertical tracking-widest font-medium">🌳 展开调用树 [</span>
+    </button>
+
+    <!-- 左列：逐函数 DFS 调用树 -->
+    <aside id="left-aside" style="width: 265px;" class="w-full lg:w-auto shrink-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-[var(--border)] bg-[var(--card)]">
       <div class="shrink-0 px-3 py-2 border-b border-[var(--card-border)] bg-[var(--secondary)] flex items-center justify-between text-xs">
         <span class="font-semibold">🌳 逐函数 DFS 调用树</span>
-        <span class="text-[var(--muted-foreground)]">一函数一节点</span>
+        <button onclick="toggleLeft()" title="收起左栏 (快捷键 [ )" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+          ◀ 收起
+        </button>
       </div>
-      <div id="tree-scroll" class="flex-1 overflow-y-auto max-h-[320px] lg:max-h-none py-1.5 pb-24 text-xs">
+      <div id="tree-scroll" class="flex-1 overflow-y-auto max-h-[280px] lg:max-h-none py-1.5 pb-24 text-xs">
         <div id="tree-root"></div>
       </div>
     </aside>
 
-    <!-- 中列（主视觉核心）：图 2 同款单函数全行精注代码块 + 背后设计门道拆解 -->
-    <section id="center-scroll" class="overflow-y-auto p-3.5 md:p-4 pb-32 border-b lg:border-b-0 lg:border-r border-[var(--border)] space-y-3.5">
-      <div id="center-frame"></div>
+    <!-- 左栏拖拽调宽分隔条 -->
+    <div id="left-resizer" class="hidden lg:block pane-resizer" title="左右拖动可调节调用树宽度"></div>
+
+    <!-- 中列（主视觉核心，收起左右栏后自动 100% 铺满全屏） -->
+    <section id="center-scroll" class="flex-1 min-w-0 overflow-y-auto p-3.5 md:p-5 pb-36 space-y-3.5">
+      <div id="center-frame" class="max-w-[1440px] mx-auto space-y-3.5"></div>
     </section>
 
-    <!-- 右列：压栈/弹栈控制与返回落点提示 -->
-    <aside id="right-scroll" class="overflow-y-auto p-3.5 pb-28 bg-[var(--card)] space-y-3">
-      <div id="right-guide"></div>
+    <!-- 右栏拖拽调宽分隔条 -->
+    <div id="right-resizer" class="hidden lg:block pane-resizer" title="左右拖动可调节控制台宽度"></div>
+
+    <!-- 右列：压栈/弹栈控制台 -->
+    <aside id="right-aside" style="width: 305px;" class="w-full lg:w-auto shrink-0 overflow-y-auto p-3.5 pb-28 border-t lg:border-t-0 lg:border-l border-[var(--border)] bg-[var(--card)] space-y-3">
+      <div class="flex items-center justify-between text-xs pb-1 border-b border-[var(--card-border)]">
+        <span class="font-semibold text-[var(--muted-foreground)]">🧭 调用栈步进控制台</span>
+        <button onclick="toggleRight()" title="收起右栏 (快捷键 ] )" class="px-1.5 py-0.5 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+          收起 ▶
+        </button>
+      </div>
+      <div id="right-guide" class="space-y-3"></div>
     </aside>
+
+    <!-- 右栏收起时的贴边迷你展开耳标 -->
+    <button id="right-ear" onclick="toggleRight()" title="点击展开右侧栈步进控制台 (快捷键 ] )" class="hidden shrink-0 w-7 bg-[var(--card)] hover:bg-[var(--secondary)] border-l border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-4">
+      <span>◀</span>
+      <span class="writing-vertical tracking-widest font-medium">🧭 展开控制台 ]</span>
+    </button>
 
   </main>
 
@@ -115,8 +193,7 @@
     const VSCODE_PRIMARY_FILE = 'vscode://file//wsl.localhost/Ubuntu-20.04/home/djcccccc/android/lineage-23.2/system/agentos/loader/__SOURCE_FILENAME__';
     const VSCODE_SNAPSHOT_FILE = 'vscode://file/C:/Users/djcccccc/.gemini/config/skills/re-mod-study/projects/hydra-elf-loader/snapshots/__SOURCE_FILENAME__';
 
-    // 38 个独立单函数栈帧数据（每行代码均从磁盘原文件精确提取并附逐行大白话注释）
-    const NODES = [{"id": "entry", "parent": null, "fn": "main_entry()", "role": "entry", "defLine": 1, "endLine": 4, "callerLine": null, "returnNextLine": null, "returnHint": "顶层入口", "contract": "单函数完整呈现与逐行白话精注样板", "codeRows": [{"line": 1, "code": "int main_entry(int argc) {", "comment": "函数入口：接收参数个数 argc"}, {"line": 2, "code": "    if (argc <= 0) return -1;", "comment": "边界检查：参数个数异常时返回 -1"}, {"line": 3, "code": "    return 0;", "comment": "正常执行完毕返回 0"}, {"line": 4, "code": "}", "comment": ""}], "whys": [{"q": "为什么采用单函数完整逐行精注？", "a": "消除跳行省略导致的上下文断片，一眼顺读全部字面动作，再由下方卡片拆解设计门道。"}], "deepDiveTopic": null}];
+    const NODES = [{"id": "entry", "parent": null, "fn": "main_entry()", "role": "entry", "defLine": 1, "endLine": 4, "callerLine": null, "returnNextLine": null, "returnHint": "顶层入口", "contract": "单函数完整呈现与逐行白话精注样板（支持双栏收起专注模式与一键引用提问）", "codeRows": [{"line": 1, "code": "int main_entry(int argc) {", "comment": "函数入口：接收参数个数 argc"}, {"line": 2, "code": "    if (argc <= 0) return -1;", "comment": "边界检查：参数个数异常时返回 -1"}, {"line": 3, "code": "    return 0;", "comment": "正常执行完毕返回 0"}, {"line": 4, "code": "}", "comment": ""}], "whys": [{"q": "为什么采用单函数完整逐行精注？", "a": "消除跳行省略导致的上下文断片，一眼顺读全部字面动作，再由下方卡片拆解设计门道。"}], "deepDiveTopic": null}];
 
     const NODE_MAP = {};
     NODES.forEach((n, idx) => { n.dfsIndex = idx; NODE_MAP[n.id] = n; });
@@ -126,18 +203,52 @@
       n.depth = d;
     });
 
-    const STORAGE_KEY_DONE = 're_mod_study_hydra_v5_done';
-    const STORAGE_KEY_AUTO = 're_mod_study_hydra_v5_autojump';
-    const STORAGE_KEY_SNAP = 're_mod_study_hydra_v5_usesnap';
+    const STORAGE_PREFIX = 're_mod_study_hydra_v5';
     const memStore = {};
     function safeGet(k) { try { return window.localStorage.getItem(k); } catch (_) { return memStore[k] ?? null; } }
     function safeSet(k, v) { memStore[k] = String(v); try { window.localStorage.setItem(k, String(v)); } catch (_) {} }
 
-    // 默认直接打开你截图对比的 prop_table_add，一眼直观感受升级效果！
+    // 沙箱 iframe 内 100% 可靠的剪贴板写入封装（优先同步 textarea execCommand，兼容无 clipboard-write 权限的沙箱 iframe）
+    function safeCopyText(text, toastMsg) {
+      let ok = false;
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch (_) {}
+      if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
+        try { navigator.clipboard.writeText(text).catch(() => {}); } catch (_) {}
+      }
+      const t = document.getElementById('copy-toast');
+      if (t) {
+        t.textContent = toastMsg || '✓ 已复制到剪贴板';
+        t.classList.remove('hidden');
+        clearTimeout(window.__cpTimer);
+        window.__cpTimer = setTimeout(() => t.classList.add('hidden'), 3400);
+      }
+    }
+
     let currentId = NODE_MAP['prop_table_add'] ? 'prop_table_add' : (NODES[0] ? NODES[0].id : '');
-    let doneSet = new Set(JSON.parse(safeGet(STORAGE_KEY_DONE) || '[]'));
-    let autoJumpVSCode = safeGet(STORAGE_KEY_AUTO) === '1';
-    let useSnapshotPath = safeGet(STORAGE_KEY_SNAP) === '1';
+    let doneSet = new Set(JSON.parse(safeGet(STORAGE_PREFIX + '_done') || '[]'));
+    let autoJumpVSCode = safeGet(STORAGE_PREFIX + '_auto') === '1';
+    let useSnapshotPath = safeGet(STORAGE_PREFIX + '_snap') === '1';
+
+    let leftOpen = safeGet(STORAGE_PREFIX + '_left') !== '0';
+    let rightOpen = safeGet(STORAGE_PREFIX + '_right') !== '0';
+    let prevBeforeZen = { left: true, right: true };
+    let leftWidth = parseInt(safeGet(STORAGE_PREFIX + '_lw') || '265', 10);
+    let rightWidth = parseInt(safeGet(STORAGE_PREFIX + '_rw') || '305', 10);
+    const FONT_STEPS = [12.5, 13.5, 15, 16.5];
+    let fontIdx = parseInt(safeGet(STORAGE_PREFIX + '_fidx') || '1', 10);
+    if (isNaN(fontIdx) || fontIdx < 0 || fontIdx >= FONT_STEPS.length) fontIdx = 1;
+    let blindMode = false;
 
     function activeBase() { return useSnapshotPath ? VSCODE_SNAPSHOT_FILE : VSCODE_PRIMARY_FILE; }
     function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -147,7 +258,6 @@
         .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono text-[var(--primary)] text-xs">$1</code>');
     }
 
-    // 轻量 C 语法着色器：还原图 2 的 VS Code Dark+ 真实代码色彩
     const C_CTRL = new Set(['if','else','for','while','do','switch','case','return','break','continue','goto']);
     const C_KW   = new Set(['static','const','volatile','void','int','char','long','unsigned','signed','struct','typedef','union','sizeof','NULL']);
     const C_TYPE = new Set(['size_t','ssize_t','uintptr_t','uint64_t','uint32_t','uint8_t','uint_least32_t','prop_entry_t','prop_info','hydra_prop_info_layout_t','hook_def_t','FILE','JavaVM','JNIEnv','jint','jboolean','jclass','jfieldID','jmethodID','jstring','pthread_t','pthread_attr_t','android_dlextinfo']);
@@ -202,6 +312,166 @@
       return `<a href="${activeBase()}:${line}:1" onclick="event.stopPropagation()" title="在 VS Code 中精准定位到第 ${line} 行" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] font-mono text-xs text-[var(--primary)] no-underline shrink-0">📍 ${esc(label || ('L' + line))} ↗</a>`;
     }
 
+    // 一键生成带行号与函数上下文的提问前缀（解决沙箱 iframe 原生“添加到对话”无法定位动态 DOM 的痛点）
+    function quoteLineToAsk(rowIdx) {
+      const cur = NODE_MAP[currentId];
+      if (!cur || !cur.codeRows[rowIdx]) return;
+      const r = cur.codeRows[rowIdx];
+      const bt = String.fromCharCode(96);
+      const snippet = '[' + cur.fn + ' L' + r.line + '] ' + bt + r.code.trim() + bt + '\n关于这一行：';
+      safeCopyText(snippet, '✓ 已复制 L' + r.line + ' 提问引用！点下方「随意提问」按 Ctrl+V 粘贴即问');
+    }
+
+    function quoteSelectionToAsk() {
+      const cur = NODE_MAP[currentId];
+      if (!cur) return;
+      let sel = '';
+      try { sel = (window.getSelection && window.getSelection().toString() || '').trim(); } catch (_) {}
+      const bt3 = String.fromCharCode(96, 96, 96);
+      if (!sel) {
+        const snippet = '[' + cur.fn + ' L' + cur.defLine + '–L' + cur.endLine + ']\n关于这个函数：';
+        safeCopyText(snippet, '✓ 已复制 ' + cur.fn + ' 引用！点下方「随意提问」Ctrl+V 粘贴即问');
+        return;
+      }
+      const snippet = '[' + cur.fn + ' L' + cur.defLine + '–L' + cur.endLine + ']\n' + bt3 + 'c\n' + sel + '\n' + bt3 + '\n我的问题是：';
+      safeCopyText(snippet, '✓ 已复制选中代码引用！点下方「随意提问」Ctrl+V 粘贴即问');
+    }
+
+    function applyPaneLayout() {
+      const lAside = document.getElementById('left-aside');
+      const rAside = document.getElementById('right-aside');
+      const lEar = document.getElementById('left-ear');
+      const rEar = document.getElementById('right-ear');
+      const lRes = document.getElementById('left-resizer');
+      const rRes = document.getElementById('right-resizer');
+
+      if (lAside) {
+        lAside.style.width = leftWidth + 'px';
+        lAside.classList.toggle('hidden', !leftOpen);
+      }
+      if (lRes) {
+        lRes.classList.toggle('lg:block', leftOpen);
+        lRes.classList.toggle('lg:hidden', !leftOpen);
+      }
+      if (lEar) {
+        lEar.className = (!leftOpen)
+          ? 'hidden lg:flex shrink-0 w-7 bg-[var(--card)] hover:bg-[var(--secondary)] border-r border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-4'
+          : 'hidden';
+      }
+
+      if (rAside) {
+        rAside.style.width = rightWidth + 'px';
+        rAside.classList.toggle('hidden', !rightOpen);
+      }
+      if (rRes) {
+        rRes.classList.toggle('lg:block', rightOpen);
+        rRes.classList.toggle('lg:hidden', !rightOpen);
+      }
+      if (rEar) {
+        rEar.className = (!rightOpen)
+          ? 'hidden lg:flex shrink-0 w-7 bg-[var(--card)] hover:bg-[var(--secondary)] border-l border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-4'
+          : 'hidden';
+      }
+
+      const isZen = !leftOpen && !rightOpen;
+      const bLeft = document.getElementById('btn-top-left');
+      const bRight = document.getElementById('btn-top-right');
+      const bZen = document.getElementById('btn-top-zen');
+      if (bLeft) bLeft.className = leftOpen
+        ? 'px-2 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] font-medium'
+        : 'px-2 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+      if (bRight) bRight.className = rightOpen
+        ? 'px-2 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] font-medium'
+        : 'px-2 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+      if (bZen) {
+        bZen.textContent = isZen ? '🧘 退出专注 (Z)' : '🧘 专注全屏 (Z)';
+        bZen.className = isZen
+          ? 'px-2.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
+          : 'px-2.5 py-0.5 rounded font-medium text-[var(--foreground)] hover:text-[var(--primary)]';
+      }
+    }
+
+    function toggleLeft() {
+      leftOpen = !leftOpen;
+      safeSet(STORAGE_PREFIX + '_left', leftOpen ? '1' : '0');
+      applyPaneLayout();
+    }
+
+    function toggleRight() {
+      rightOpen = !rightOpen;
+      safeSet(STORAGE_PREFIX + '_right', rightOpen ? '1' : '0');
+      applyPaneLayout();
+    }
+
+    function toggleZen() {
+      if (!leftOpen && !rightOpen) {
+        leftOpen = prevBeforeZen.left;
+        rightOpen = prevBeforeZen.right;
+        if (!leftOpen && !rightOpen) { leftOpen = true; rightOpen = true; }
+      } else {
+        prevBeforeZen = { left: leftOpen, right: rightOpen };
+        leftOpen = false;
+        rightOpen = false;
+      }
+      safeSet(STORAGE_PREFIX + '_left', leftOpen ? '1' : '0');
+      safeSet(STORAGE_PREFIX + '_right', rightOpen ? '1' : '0');
+      applyPaneLayout();
+    }
+
+    function changeFontSize(delta) {
+      fontIdx = Math.max(0, Math.min(FONT_STEPS.length - 1, fontIdx + delta));
+      safeSet(STORAGE_PREFIX + '_fidx', String(fontIdx));
+      renderCenterOnly();
+    }
+
+    function toggleBlindMode() {
+      blindMode = !blindMode;
+      renderCenterOnly();
+    }
+
+    function initResizers() {
+      const lRes = document.getElementById('left-resizer');
+      const rRes = document.getElementById('right-resizer');
+      if (lRes && lRes.addEventListener) {
+        lRes.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          lRes.classList.add('dragging');
+          const onMove = (ev) => {
+            leftWidth = Math.max(180, Math.min(520, ev.clientX));
+            const lAside = document.getElementById('left-aside');
+            if (lAside) lAside.style.width = leftWidth + 'px';
+          };
+          const onUp = () => {
+            lRes.classList.remove('dragging');
+            safeSet(STORAGE_PREFIX + '_lw', String(leftWidth));
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+          };
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        });
+      }
+      if (rRes && rRes.addEventListener) {
+        rRes.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          rRes.classList.add('dragging');
+          const onMove = (ev) => {
+            rightWidth = Math.max(220, Math.min(500, window.innerWidth - ev.clientX));
+            const rAside = document.getElementById('right-aside');
+            if (rAside) rAside.style.width = rightWidth + 'px';
+          };
+          const onUp = () => {
+            rRes.classList.remove('dragging');
+            safeSet(STORAGE_PREFIX + '_rw', String(rightWidth));
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+          };
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        });
+      }
+    }
+
     function copyAnnotatedFunction() {
       const cur = NODE_MAP[currentId];
       if (!cur) return;
@@ -212,37 +482,27 @@
           const ind = indentMatch ? indentMatch[1] : '    ';
           r.preComment.split('\n').forEach(pl => outLines.push(`${ind}// ${pl}`));
         }
-        if (r.comment) {
-          outLines.push(`${r.code}//${r.comment}`);
-        } else {
-          outLines.push(r.code);
-        }
+        outLines.push(r.comment ? `${r.code}//${r.comment}` : r.code);
       });
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(outLines.join('\n'));
-      }
-      const t = document.getElementById('copy-toast');
-      t.classList.remove('hidden');
-      clearTimeout(window.__cpTimer);
-      window.__cpTimer = setTimeout(() => t.classList.add('hidden'), 2400);
+      safeCopyText(outLines.join('\n'), '✓ 已复制带白话注释的完整函数代码');
     }
 
     function togglePathSource() {
       useSnapshotPath = !useSnapshotPath;
-      safeSet(STORAGE_KEY_SNAP, useSnapshotPath ? '1' : '0');
+      safeSet(STORAGE_PREFIX + '_snap', useSnapshotPath ? '1' : '0');
       renderAll(false);
     }
 
     function toggleAutoJump() {
       autoJumpVSCode = !autoJumpVSCode;
-      safeSet(STORAGE_KEY_AUTO, autoJumpVSCode ? '1' : '0');
+      safeSet(STORAGE_PREFIX + '_auto', autoJumpVSCode ? '1' : '0');
       renderAll(false);
     }
 
     function toggleDone(id, ev) {
       if (ev) ev.stopPropagation();
       doneSet.has(id) ? doneSet.delete(id) : doneSet.add(id);
-      safeSet(STORAGE_KEY_DONE, JSON.stringify([...doneSet]));
+      safeSet(STORAGE_PREFIX + '_done', JSON.stringify([...doneSet]));
       renderAll(false);
     }
 
@@ -257,7 +517,7 @@
       const cur = NODE_MAP[currentId];
       if (!cur) return;
       doneSet.add(cur.id);
-      safeSet(STORAGE_KEY_DONE, JSON.stringify([...doneSet]));
+      safeSet(STORAGE_PREFIX + '_done', JSON.stringify([...doneSet]));
       if (cur.parent) {
         const retLn = cur.returnNextLine || cur.callerLine || NODE_MAP[cur.parent].defLine;
         currentId = cur.parent;
@@ -275,33 +535,185 @@
     }
 
     document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); stepDfs(1); }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); stepDfs(-1); }
+      if (e.key === '[') { e.preventDefault(); toggleLeft(); }
+      else if (e.key === ']') { e.preventDefault(); toggleRight(); }
+      else if (e.key === 'z' || e.key === 'Z' || e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleZen(); }
+      else if (e.key === 'b' || e.key === 'B') { e.preventDefault(); toggleBlindMode(); }
+      else if (e.key === 'q' || e.key === 'Q') { e.preventDefault(); quoteSelectionToAsk(); }
+      else if (e.key === '=' || e.key === '+') { e.preventDefault(); changeFontSize(1); }
+      else if (e.key === '-') { e.preventDefault(); changeFontSize(-1); }
+      else if (e.key === 'Backspace') { e.preventDefault(); popStackToParent(false); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); stepDfs(1); }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); stepDfs(-1); }
     });
+
+    function getUnvisitedChildren(cur) {
+      const children = [];
+      const seen = new Set();
+      cur.codeRows.forEach(r => {
+        if (r.childId && NODE_MAP[r.childId] && !seen.has(r.childId)) {
+          seen.add(r.childId);
+          children.push(NODE_MAP[r.childId]);
+        }
+      });
+      return children.filter(c => !doneSet.has(c.id));
+    }
+
+    function renderCenterOnly() {
+      const cur = NODE_MAP[currentId];
+      if (!cur) return;
+      const fSize = FONT_STEPS[fontIdx];
+      const parentNode = cur.parent ? NODE_MAP[cur.parent] : null;
+      const nextChild = getUnvisitedChildren(cur)[0] || null;
+      const prevDfs = cur.dfsIndex > 0 ? NODES[cur.dfsIndex - 1] : null;
+      const nextDfs = cur.dfsIndex < NODES.length - 1 ? NODES[cur.dfsIndex + 1] : null;
+
+      const codeLinesHtml = cur.codeRows.map((r, rIdx) => {
+        const child = r.childId ? NODE_MAP[r.childId] : null;
+        const indentMatch = r.code.match(/^(\s*)/);
+        const leadingSpaces = indentMatch ? indentMatch[1] : '';
+
+        let preBlock = '';
+        if (r.preComment) {
+          preBlock = r.preComment.split('\n').map(pl =>
+            `<div class="vsc-row px-3.5 py-0.5 flex items-baseline gap-3 leading-[1.7]">` +
+              `<span class="w-9 shrink-0 text-right text-[#6e7681] select-none text-xs">·</span>` +
+              `<div class="flex-1 min-w-0 whitespace-pre-wrap break-words"><span class="whitespace-pre">${esc(leadingSpaces)}</span><span class="tok-pre">// ${esc(pl)}</span></div>` +
+            `</div>`
+          ).join('');
+        }
+
+        const drillPill = child
+          ? ` <button onclick="selectNode('${child.id}')" class="inline-flex items-center gap-1 ml-1.5 px-2 py-0.5 rounded bg-[#264f78] hover:bg-[#31689e] text-[#ffffff] font-sans text-xs font-medium align-middle cursor-pointer">⏬ 钻进 ${esc(child.fn)} (L${child.defLine})</button>`
+          : '';
+
+        const askPill = ` <button onclick="quoteLineToAsk(${rIdx})" title="复制带函数名与行号的精准引用，直接粘贴到下方「随意提问」即可发问" class="ask-line-btn inline-flex items-center ml-1.5 px-1.5 py-0.5 rounded bg-[#333337] hover:bg-[#45454d] text-[#c9d1d9] border border-[#484850] font-sans text-[11px] align-middle cursor-pointer select-none">💬 问这行</button>`;
+
+        const tailCmt = r.comment
+          ? ` <span class="tok-cmt">// ${esc(r.comment)}</span>`
+          : '';
+
+        return preBlock +
+          `<div class="vsc-row ${child ? 'is-call-row' : ''} px-3.5 py-0.5 flex items-baseline gap-3 leading-[1.78]">` +
+            `<a href="${activeBase()}:${r.line}:1" title="点击在 VS Code 跳转到第 ${r.line} 行" class="w-9 shrink-0 text-right text-[#858585] hover:text-[#58a6ff] no-underline select-none text-xs">${r.line}</a>` +
+            `<div class="flex-1 min-w-0 whitespace-pre-wrap break-words">` +
+              `<span>${highlightC(r.code)}</span>${tailCmt}${drillPill}${askPill}` +
+            `</div>` +
+          `</div>`;
+      }).join('');
+
+      let inlineFooterLeft = '';
+      if (nextChild) {
+        inlineFooterLeft =
+          `<button onclick="selectNode('${nextChild.id}')" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95">` +
+            `⏬ 顺着代码钻进子函数：${esc(nextChild.fn)} (L${nextChild.defLine}) →` +
+          `</button>`;
+      } else if (parentNode) {
+        const retLn = cur.returnNextLine || cur.callerLine;
+        inlineFooterLeft =
+          `<div class="flex flex-wrap items-center gap-2">` +
+            `<button onclick="popStackToParent(true)" class="px-3 py-1.5 rounded-lg bg-[var(--success)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95">` +
+              `✓ 看懂了！打勾并弹回 ${esc(parentNode.fn)} (跳 VS Code L${retLn})` +
+            `</button>` +
+            `<button onclick="popStackToParent(false)" class="px-2.5 py-1.5 rounded-lg bg-[#2d2d30] hover:bg-[#3e3e42] text-[#cccccc] border border-[#454545] text-xs">` +
+              `仅网页弹回 ${esc(parentNode.fn)} (Backspace)` +
+            `</button>` +
+          `</div>`;
+      } else {
+        inlineFooterLeft = `<span class="text-xs text-[#8b949e]">当前位于顶层入口函数</span>`;
+      }
+
+      const inlineStackFooter =
+        `<div class="px-3.5 py-2.5 bg-[#252526] border-t border-[#333333] flex flex-wrap items-center justify-between gap-2">` +
+          `${inlineFooterLeft}` +
+          `<div class="flex items-center gap-1.5 text-xs">` +
+            `<button onclick="stepDfs(-1)" ${!prevDfs ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-[#2d2d30] hover:bg-[#3e3e42] text-[#cccccc] border border-[#454545] disabled:opacity-40">← 上一帧</button>` +
+            `<button onclick="stepDfs(1)" ${!nextDfs ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-[#2d2d30] hover:bg-[#3e3e42] text-[#cccccc] border border-[#454545] disabled:opacity-40">下一帧 →</button>` +
+          `</div>` +
+        `</div>`;
+
+      const deepNotesHtml = (cur.whys && cur.whys.length > 0)
+        ? `<div class="space-y-2.5 pt-1">` +
+            `<div class="text-xs font-semibold text-[var(--muted-foreground)] px-0.5">🔍 单行注释装不下的背后门道（为什么这么写 &amp; 踩坑推演）：</div>` +
+            cur.whys.map(w =>
+              `<div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-1.5">` +
+                `<div class="text-xs md:text-sm font-semibold text-[var(--primary)]">${esc(w.q)}</div>` +
+                `<p class="text-xs md:text-[13.5px] text-[var(--foreground)] opacity-90 leading-relaxed">${fmt(w.a)}</p>` +
+              `</div>`
+            ).join('') +
+          `</div>`
+        : '';
+
+      const blindBtnCls = blindMode
+        ? 'px-2.5 py-0.5 rounded bg-[#3b2e12] border border-[#d29922] text-[#ffa657] font-semibold'
+        : 'px-2.5 py-0.5 rounded bg-[#333337] hover:bg-[#44444a] text-[#cccccc] border border-[#454545]';
+
+      document.getElementById('center-frame').innerHTML =
+        `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5">` +
+          `<div class="flex flex-wrap items-center justify-between gap-2">` +
+            `<div class="flex flex-wrap items-center gap-2">` +
+              `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">${cur.role === 'leaf' ? '🍃 最底层叶子函数' : (cur.role === 'entry' ? '🚀 顶层总入口' : '🌿 中间调用帧')} · Depth ${cur.depth}</span>` +
+              `<span class="text-xs font-mono text-[var(--muted-foreground)]">L${cur.defLine}–L${cur.endLine} (0 省略全行呈现)</span>` +
+            `</div>` +
+            `<div class="flex flex-wrap items-center gap-1.5">` +
+              `<button onclick="copyAnnotatedFunction()" class="px-2.5 py-1 rounded bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--foreground)]">📋 复制带注释函数</button>` +
+              `${vsBtn(cur.defLine, '在 VS Code 打开 L' + cur.defLine)}` +
+            `</div>` +
+          `</div>` +
+          `<p class="text-xs md:text-sm text-[var(--muted-foreground)] leading-relaxed">${fmt(cur.contract)}</p>` +
+        `</div>` +
+
+        `<div class="vsc-editor ${blindMode ? 'blind-mode' : ''} rounded-xl border border-[var(--border)] overflow-hidden shadow-sm">` +
+          `<div class="px-3.5 py-2 bg-[#252526] border-b border-[#333333] flex flex-wrap items-center justify-between gap-2 text-xs text-[#cccccc]">` +
+            `<div class="flex items-center gap-2">` +
+              `<span class="font-mono font-semibold text-[#dcdcaa] text-[13px]">${esc(cur.fn)}</span>` +
+              `<span class="text-[#858585] hidden md:inline">· 悬停任意行可点「💬 问这行」</span>` +
+            `</div>` +
+            `<div class="flex flex-wrap items-center gap-1.5">` +
+              `<button onclick="quoteSelectionToAsk()" title="框选任意代码或注释后点此（或按 Q），自动带函数名与行号复制，粘进下方「随意提问」即可！(替代沙箱内失效的 Ctrl+L)" class="px-2.5 py-0.5 rounded bg-[#1f476b] hover:bg-[#285a87] text-white border border-[#3875ab] font-medium">` +
+                `💬 引用所选去提问 (Q)` +
+              `</button>` +
+              `<button onclick="toggleBlindMode()" title="模糊遮住所有行尾白话注释（鼠标指到哪行才临时显现），自测是否真看懂了纯 C 代码！(快捷键 B)" class="${blindBtnCls}">` +
+                `${blindMode ? '👁️ 盲测中 (悬停显字)' : '👁️ 遮住注释自测 (B)'}` +
+              `</button>` +
+              `<div class="flex items-center rounded bg-[#333337] border border-[#454545] px-1">` +
+                `<button onclick="changeFontSize(-1)" title="调小代码字号 (-)" class="px-1.5 py-0.5 hover:text-white">A-</button>` +
+                `<span class="px-1 text-[11px] font-mono text-[#9da5b4]">${fSize}px</span>` +
+                `<button onclick="changeFontSize(1)" title="放大代码字号 (+)" class="px-1.5 py-0.5 hover:text-white">A+</button>` +
+              `</div>` +
+            `</div>` +
+          `</div>` +
+          `<div style="font-size: ${fSize}px;" class="py-2.5">${codeLinesHtml}</div>` +
+          `${inlineStackFooter}` +
+        `</div>` +
+
+        `${deepNotesHtml}`;
+    }
 
     function renderAll(scrollTree = true) {
       if (!currentId || !NODE_MAP[currentId]) return;
+      applyPaneLayout();
+
       const cur = NODE_MAP[currentId];
       const chain = []; let p = cur;
       while (p) { chain.unshift(p); p = p.parent ? NODE_MAP[p.parent] : null; }
       const ancSet = new Set(chain.map(x => x.id));
 
-      document.getElementById('btn-path-src').textContent = useSnapshotPath ? '📂 跳转源：Study 仓库快照' : '💻 跳转源：WSL 原工程';
+      document.getElementById('btn-path-src').textContent = useSnapshotPath ? '📂 跳转源：仓库快照' : '💻 跳转源：WSL 原工程';
       const ab = document.getElementById('btn-auto-jump');
-      ab.textContent = autoJumpVSCode ? '🔗 切节点自动跳 VS Code：开' : '🔗 切节点自动跳 VS Code：关';
+      ab.textContent = autoJumpVSCode ? '🔗 自动跳 VS Code：开' : '🔗 自动跳 VS Code：关';
       ab.className = autoJumpVSCode
         ? 'px-2 py-1 rounded-md border border-[var(--primary)] bg-[var(--secondary)] text-[var(--primary)] font-medium'
         : 'px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)]';
 
-      // 1. 面包屑
       document.getElementById('stack-breadcrumb').innerHTML = chain.map((n, i) => {
         const last = i === chain.length - 1, nxt = !last ? chain[i + 1] : null;
         if (last) return `<span class="px-2.5 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-semibold">🎯 ${esc(n.fn)} [L${n.defLine}]</span>`;
         return `<button onclick="selectNode('${n.id}', ${nxt ? nxt.callerLine : n.defLine})" class="px-2 py-0.5 rounded-md bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] font-mono text-[var(--foreground)]">${esc(n.fn)}${nxt && nxt.callerLine ? ' @L' + nxt.callerLine : ''}</button><span class="text-[var(--muted-foreground)]">➔</span>`;
       }).join('');
 
-      // 2. 左栏逐函数树
       document.getElementById('tree-root').innerHTML = NODES.map(n => {
         const act = n.id === currentId, anc = !act && ancSet.has(n.id), dn = doneSet.has(n.id);
         const cls = act ? 'is-active' : (anc ? 'is-ancestor' : 'hover:bg-[var(--secondary)]');
@@ -317,92 +729,15 @@
 
       const pct = Math.round((doneSet.size / NODES.length) * 100);
       document.getElementById('progress-badge').textContent = `已吃透 ${doneSet.size} / ${NODES.length} (${pct}%)`;
-      if (scrollTree) scrollInside(document.getElementById('tree-scroll'), document.getElementById('tnode-' + currentId));
+      if (scrollTree && leftOpen) {
+        scrollInside(document.getElementById('tree-scroll'), document.getElementById('tnode-' + currentId));
+      }
 
-      // 3. 中栏：图 2 同款「单函数从头到尾 0 省略代码块 + 行尾大白话注释」 + 底部深挖门道
-      const codeLinesHtml = cur.codeRows.map(r => {
-        const child = r.childId ? NODE_MAP[r.childId] : null;
-        const indentMatch = r.code.match(/^(\s*)/);
-        const leadingSpaces = indentMatch ? indentMatch[1] : '';
-
-        let preBlock = '';
-        if (r.preComment) {
-          preBlock = r.preComment.split('\n').map(pl =>
-            `<div class="vsc-row px-3 py-0.5 flex items-baseline gap-3 text-[13px] leading-6">` +
-              `<span class="w-9 shrink-0 text-right text-[#6e7681] select-none text-xs">·</span>` +
-              `<div class="flex-1 min-w-0 whitespace-pre-wrap break-words"><span class="whitespace-pre">${esc(leadingSpaces)}</span><span class="tok-pre">// ${esc(pl)}</span></div>` +
-            `</div>`
-          ).join('');
-        }
-
-        const drillPill = child
-          ? ` <button onclick="selectNode('${child.id}')" class="inline-flex items-center gap-1 ml-1.5 px-2 py-0.5 rounded bg-[#264f78] hover:bg-[#31689e] text-[#ffffff] font-sans text-xs font-medium align-middle cursor-pointer">⏬ 钻进 ${esc(child.fn)} (L${child.defLine})</button>`
-          : '';
-
-        const tailCmt = r.comment
-          ? ` <span class="tok-cmt">// ${esc(r.comment)}</span>`
-          : '';
-
-        const lineHref = `${activeBase()}:${r.line}:1`;
-        return preBlock +
-          `<div class="vsc-row ${child ? 'is-call-row' : ''} px-3 py-0.5 flex items-baseline gap-3 text-[13.5px] leading-[1.75]">` +
-            `<a href="${lineHref}" title="点击在 VS Code 跳转到第 ${r.line} 行" class="w-9 shrink-0 text-right text-[#858585] hover:text-[#58a6ff] no-underline select-none text-xs">${r.line}</a>` +
-            `<div class="flex-1 min-w-0 whitespace-pre-wrap break-words">` +
-              `<span>${highlightC(r.code)}</span>${tailCmt}${drillPill}` +
-            `</div>` +
-          `</div>`;
-      }).join('');
-
-      const deepNotesHtml = (cur.whys && cur.whys.length > 0)
-        ? `<div class="space-y-2 pt-1">` +
-            `<div class="text-xs font-semibold text-[var(--muted-foreground)] px-0.5">🔍 单行注释装不下的背后门道（为什么这么写 &amp; 踩坑推演）：</div>` +
-            cur.whys.map(w =>
-              `<div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-1.5">` +
-                `<div class="text-xs md:text-sm font-semibold text-[var(--primary)]">${esc(w.q)}</div>` +
-                `<p class="text-xs md:text-[13px] text-[var(--foreground)] opacity-90 leading-relaxed">${fmt(w.a)}</p>` +
-              `</div>`
-            ).join('') +
-          `</div>`
-        : '';
-
-      document.getElementById('center-frame').innerHTML =
-        `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5">` +
-          `<div class="flex flex-wrap items-center justify-between gap-2">` +
-            `<div class="flex items-center gap-2">` +
-              `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">${cur.role === 'leaf' ? '🍃 最底层叶子函数' : (cur.role === 'entry' ? '🚀 顶层总入口' : '🌿 中间调用帧')} · Depth ${cur.depth}</span>` +
-              `<span class="text-xs font-mono text-[var(--muted-foreground)]">L${cur.defLine}–L${cur.endLine} (逐行完整呈现，0 跳行)</span>` +
-            `</div>` +
-            `<div class="flex items-center gap-1.5">` +
-              `<button onclick="copyAnnotatedFunction()" class="px-2.5 py-1 rounded bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--foreground)]">📋 复制带注释函数</button>` +
-              `${vsBtn(cur.defLine, '在 VS Code 打开 L' + cur.defLine)}` +
-            `</div>` +
-          `</div>` +
-          `<p class="text-xs md:text-sm text-[var(--muted-foreground)] leading-relaxed">${fmt(cur.contract)}</p>` +
-        `</div>` +
-
-        `<div class="vsc-editor rounded-xl border border-[var(--border)] overflow-hidden shadow-sm">` +
-          `<div class="px-3.5 py-1.5 bg-[#252526] border-b border-[#333333] flex items-center justify-between text-xs text-[#cccccc]">` +
-            `<span class="font-mono font-semibold text-[#dcdcaa]">${esc(cur.fn)}</span>` +
-            `<span class="text-[#858585]">点左侧行号跳 VS Code · 点行内蓝色胶囊钻入子函数</span>` +
-          `</div>` +
-          `<div class="py-2.5">${codeLinesHtml}</div>` +
-        `</div>` +
-
-        `${deepNotesHtml}`;
-
+      renderCenterOnly();
       document.getElementById('center-scroll').scrollTo({ top: 0, behavior: 'auto' });
 
-      // 4. 右栏栈操作舱
       const parentNode = cur.parent ? NODE_MAP[cur.parent] : null;
-      const children = [];
-      const seenCh = new Set();
-      cur.codeRows.forEach(r => {
-        if (r.childId && NODE_MAP[r.childId] && !seenCh.has(r.childId)) {
-          seenCh.add(r.childId);
-          children.push(NODE_MAP[r.childId]);
-        }
-      });
-      const nextUnvisitedChild = children.find(c => !doneSet.has(c.id));
+      const nextUnvisitedChild = getUnvisitedChildren(cur)[0] || null;
       const prevDfs = cur.dfsIndex > 0 ? NODES[cur.dfsIndex - 1] : null;
       const nextDfs = cur.dfsIndex < NODES.length - 1 ? NODES[cur.dfsIndex + 1] : null;
 
@@ -448,7 +783,6 @@
         : '';
 
       document.getElementById('right-guide').innerHTML =
-        `<div class="text-xs font-semibold text-[var(--muted-foreground)]">🧭 调用栈步进控制台</div>` +
         `${actionCard}` +
         `<div class="flex items-center gap-1.5 text-xs">` +
           `<button onclick="stepDfs(-1)" ${!prevDfs ? 'disabled' : ''} class="flex-1 py-1.5 px-2 rounded-lg bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-40 truncate">← 上一帧</button>` +
@@ -457,11 +791,12 @@
         `${callerBox}` +
         `${topicBox}`;
 
-      document.getElementById('right-scroll').scrollTo({ top: 0, behavior: 'auto' });
+      document.getElementById('right-aside').scrollTo({ top: 0, behavior: 'auto' });
     }
 
+    initResizers();
     renderAll(false);
   </script>
-  <!-- V5_SYNC_MARKER: ready-54-frames-769-lines -->
+  <!-- V5_ZEN_QUOTE_PENDING -->
 </body>
 </html>
