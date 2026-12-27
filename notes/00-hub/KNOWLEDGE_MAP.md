@@ -34,6 +34,7 @@
 | :--- | :---: | :--- | :--- | :---: |
 | `/proc/self/maps` 基址轮询与无符号 SO 偏移 Inline Hook | `🌱 学习中` | Hydra H7 异步定位并挂钩 `libAntiCheat.so` 私有函数 | 关联项目：`projects/hydra-elf-loader/` | 2026-12-24 |
 | `memfd_create` + `android_dlopen_ext` 内存无盘加载 SO | `🌱 学习中` | Frida Gadget `stealth=1` 匿名文件加载防路径扫描 | 关联项目：`projects/hydra-elf-loader/` | 2026-12-24 |
+| ShadowHook Native Inline Hook 原理、跳板与 `SHARED` 共享模式 | `🌱 学习中` | Hydra Loader `install_spoof_hooks` (`L1112`) 挂钩 H1–H7 | [shadowhook-inline-hook-basics.md](../03-android-reverse/shadowhook-inline-hook-basics.md) | 2026-12-28 |
 
 ---
 
@@ -51,4 +52,4 @@
 
 | 项目代号 | 原工程路径 | 当前 DFS 栈位置 | 状态 | 最近同步 |
 | :--- | :--- | :--- | :---: | :---: |
-| `hydra-elf-loader` | `\\wsl.localhost\Ubuntu-20.04\home\djcccccc\android\lineage-23.2\system\agentos\loader\elf_loader_hydra_v1.c` | `JNI_OnLoad` → `install_spoof_hooks` → `resetprop_patch_all` (`L467`，已挂载左图右码链表沙盘) → `resetprop_patch_property` (`L445`) | 进行中 | 2026-12-27 |
+| `hydra-elf-loader` | `\\wsl.localhost\Ubuntu-20.04\home\djcccccc\android\lineage-23.2\system\agentos\loader\elf_loader_hydra_v1.c` | `JNI_OnLoad` → `install_spoof_hooks` (`L1112 shadowhook_init`) | 进行中 | 2026-12-28 |
