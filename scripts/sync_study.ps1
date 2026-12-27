@@ -4,6 +4,33 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
+
+# 0. Magpie Library Bridge: when invoked from a .git-less mirror managed by Magpie,
+# sync newer local edits back into the central Library Git repo before running Git operations.
+$MagpieMarker = Join-Path $RepoRoot ".magpie-library"
+if (-not (Test-Path (Join-Path $RepoRoot ".git")) -and (Test-Path $MagpieMarker)) {
+    $markerFirstLine = (Get-Content $MagpieMarker -TotalCount 1)
+    if ($markerFirstLine -match '^copied from (.+?) by magpie') {
+        $MagpieSrc = $Matches[1].Trim()
+        if (Test-Path (Join-Path $MagpieSrc ".git")) {
+            Write-Output "[MagpieBridge] Syncing local edits from mirror ($RepoRoot) into Magpie Library Git repo ($MagpieSrc)..."
+            $srcFiles = Get-ChildItem -Path $RepoRoot -Recurse -File -Force | Where-Object {
+                $_.Name -ne ".magpie-library" -and $_.FullName -notmatch '\\\.git(\\|$)'
+            }
+            foreach ($f in $srcFiles) {
+                $rel = $f.FullName.Substring($RepoRoot.Length).TrimStart('\')
+                $dst = Join-Path $MagpieSrc $rel
+                $dstDir = Split-Path -Parent $dst
+                if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
+                if (-not (Test-Path $dst) -or $f.LastWriteTimeUtc -gt (Get-Item $dst).LastWriteTimeUtc) {
+                    Copy-Item -LiteralPath $f.FullName -Destination $dst -Force
+                }
+            }
+            $RepoRoot = $MagpieSrc
+        }
+    }
+}
+
 Set-Location $RepoRoot
 
 Write-Output "[re-mod-study] Starting repository sync in $RepoRoot"
