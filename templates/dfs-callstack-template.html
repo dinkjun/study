@@ -23,8 +23,11 @@
     })();
   </script>
   <style>
-    html, body { height: 100%; overflow: hidden; }
-    @media (max-width: 1023px) { html, body { height: auto; overflow: auto; } }
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-size: clamp(13px, 0.22vw + 12.2px, 15.5px);
+    }
     .tree-item { border-left: 3px solid transparent; transition: background-color 0.12s ease, border-color 0.12s ease; }
     .tree-item.is-active { background-color: color-mix(in srgb, var(--primary) 18%, transparent); border-left-color: var(--primary); }
     .tree-item.is-ancestor { background-color: color-mix(in srgb, var(--primary) 7%, transparent); border-left-color: color-mix(in srgb, var(--primary) 45%, transparent); }
@@ -39,7 +42,7 @@
     .vsc-row.is-call-row { background-color: rgba(86, 156, 214, 0.07); }
     .vsc-row.is-call-row:hover { background-color: rgba(86, 156, 214, 0.14); }
     .vsc-row.is-exec-row {
-      background-color: rgba(210, 153, 34, 0.20) !important;
+      background-color: rgba(210, 153, 34, 0.22) !important;
       box-shadow: inset 3px 0 0 #ffa657;
     }
     .vsc-row .ask-line-btn { opacity: 0; transition: opacity 0.12s ease; }
@@ -54,7 +57,7 @@
     .tok-cmt  { color: #6a9955; transition: filter 0.15s ease, opacity 0.15s ease; }
     .tok-pre  { color: #7ca668; transition: filter 0.15s ease, opacity 0.15s ease; }
 
-    /* 盲测自检模式：模糊遮住中文注释，鼠标移到该行时才清晰浮现 */
+    /* 盲测自检模式 */
     .blind-mode .tok-cmt,
     .blind-mode .tok-pre {
       filter: blur(5px);
@@ -68,9 +71,9 @@
       user-select: text;
     }
 
-    /* 左右分栏拖拽调宽手柄 */
+    /* 侧栏与沙盘内部拖拽分隔手柄 */
     .pane-resizer {
-      width: 4px;
+      width: 5px;
       cursor: col-resize;
       background-color: transparent;
       transition: background-color 0.15s ease;
@@ -79,12 +82,82 @@
     .pane-resizer:hover, .pane-resizer.dragging {
       background-color: var(--primary);
     }
+    .stage-col-resizer {
+      width: 8px;
+      cursor: col-resize;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border-radius: 4px;
+      transition: background-color 0.15s ease;
+    }
+    .stage-col-resizer::after {
+      content: "";
+      width: 2px;
+      height: 36px;
+      border-radius: 2px;
+      background-color: var(--border);
+    }
+    .stage-col-resizer:hover, .stage-col-resizer.dragging {
+      background-color: color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+    .stage-col-resizer:hover::after, .stage-col-resizer.dragging::after {
+      background-color: var(--primary);
+    }
+    .stage-row-resizer {
+      height: 10px;
+      cursor: row-resize;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border-radius: 4px;
+      transition: background-color 0.15s ease;
+    }
+    .stage-row-resizer::after {
+      content: "";
+      width: 44px;
+      height: 3px;
+      border-radius: 2px;
+      background-color: var(--border);
+    }
+    .stage-row-resizer:hover, .stage-row-resizer.dragging {
+      background-color: color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+    .stage-row-resizer:hover::after, .stage-row-resizer.dragging::after {
+      background-color: var(--primary);
+    }
+
     .writing-vertical {
       writing-mode: vertical-rl;
       text-orientation: mixed;
     }
 
-    /* 内存沙盘卡片与箭头微动效 */
+    /* 容器查询基座：只看扣除侧栏后的中间区域真实净宽，绝不瞎猜外层窗口总宽 */
+    #center-scroll {
+      container-type: inline-size;
+      container-name: centerstage;
+    }
+
+    /* 流体储物柜卡片：小窗紧凑 156px，外接 2K/4K 大屏自动舒展至 218px */
+    .heap-cabinet-card {
+      width: clamp(156px, 13.5cqw, 218px);
+    }
+
+    /* 矮窗口 / 高缩放笔记本内屏自动紧凑顶栏模式 */
+    body.compact-chrome #top-header {
+      padding-top: 4px;
+      padding-bottom: 4px;
+    }
+    body.compact-chrome #header-row-breadcrumb {
+      padding-top: 0;
+      padding-bottom: 0;
+    }
+    body.compact-chrome .hide-in-compact {
+      display: none !important;
+    }
+
     @keyframes pulseGlow {
       0%, 100% { transform: translateY(0); }
       50% { transform: translateY(-2px); }
@@ -94,101 +167,100 @@
     }
   </style>
 </head>
-<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 lg:h-screen lg:flex lg:flex-col">
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 h-screen flex flex-col">
 
-  <!-- 顶部固定栈状态舱 -->
-  <header class="shrink-0 bg-[var(--card)] border-b border-[var(--border)] px-3.5 py-2 space-y-1.5">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-2 min-w-0">
-        <span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)]">
-          逐行全量精注 v5 · 含动态内存沙盘
+  <!-- 顶部固定栈状态舱（矮窗口下自动收紧间距并折叠次要标签） -->
+  <header id="top-header" class="shrink-0 bg-[var(--card)] border-b border-[var(--border)] px-3 py-1.5 space-y-1">
+    <div class="flex flex-wrap items-center justify-between gap-1.5">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+        <span class="hide-in-compact px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)]">
+          逐行精注 v5 · 全屏自适应
         </span>
         <span id="file-title-label" class="font-mono text-xs md:text-sm font-semibold truncate">__SOURCE_FILENAME__</span>
         <span id="progress-badge" class="px-2 py-0.5 rounded text-xs font-mono bg-[var(--secondary)] text-[var(--chart-2)] border border-[var(--card-border)]"></span>
-        <span id="copy-toast" class="hidden px-2.5 py-0.5 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--success)] border border-[var(--success)]"></span>
+        <span id="viewport-mode-badge" class="hidden sm:inline-block px-1.5 py-0.5 rounded text-[11px] font-mono bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--card-border)]" title="实时感知窗口净宽与净高自动切换最佳布局"></span>
+        <span id="copy-toast" class="hidden px-2 py-0.5 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--success)] border border-[var(--success)]"></span>
       </div>
 
       <!-- 侧栏收起/专注控制组 + VS Code 联动控制组 -->
-      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+      <div class="flex flex-wrap items-center gap-1 text-xs">
         <div class="flex items-center rounded-md bg-[var(--secondary)] p-0.5 border border-[var(--border)]">
-          <button onclick="toggleLeft()" id="btn-top-left" title="开关左侧调用树 (快捷键 [ )" class="px-2 py-0.5 rounded hover:text-[var(--primary)] font-medium">
+          <button onclick="toggleLeft(true)" id="btn-top-left" title="开关左侧调用树 (快捷键 [ )" class="px-2 py-0.5 rounded hover:text-[var(--primary)] font-medium cursor-pointer">
             ◧ 左树 [
           </button>
-          <button onclick="toggleZen()" id="btn-top-zen" title="一键收起左右双栏进入全屏专注看码/看沙盘模式，再按恢复 (快捷键 Z )" class="px-2.5 py-0.5 rounded font-medium hover:text-[var(--primary)]">
-            🧘 专注全屏 (Z)
+          <button onclick="toggleZen()" id="btn-top-zen" title="一键收起左右双栏全屏看码/看沙盘 (快捷键 Z )" class="px-2 py-0.5 rounded font-medium hover:text-[var(--primary)] cursor-pointer">
+            🧘 专注 (Z)
           </button>
-          <button onclick="toggleRight()" id="btn-top-right" title="开关右侧栈控制台 (快捷键 ] )" class="px-2 py-0.5 rounded hover:text-[var(--primary)] font-medium">
+          <button onclick="toggleRight(true)" id="btn-top-right" title="开关右侧栈控制台 (快捷键 ] )" class="px-2 py-0.5 rounded hover:text-[var(--primary)] font-medium cursor-pointer">
             ] 右栏 ◨
           </button>
         </div>
 
-        <button onclick="selectNode('jni_onload')" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] hover:border-[var(--primary)] font-mono">
-          🚀 总入口
+        <button onclick="selectNode('jni_onload')" class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] hover:border-[var(--primary)] font-mono cursor-pointer">
+          🚀 入口
         </button>
-        <button onclick="togglePathSource()" id="btn-path-src" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] hover:border-[var(--primary)]">
-          💻 跳转源：WSL 原工程
+        <button onclick="togglePathSource()" id="btn-path-src" class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] hover:border-[var(--primary)] cursor-pointer">
+          💻 WSL 原工程
         </button>
-        <button onclick="toggleAutoJump()" id="btn-auto-jump" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
-          🔗 自动跳 VS Code：关
+        <button onclick="toggleAutoJump()" id="btn-auto-jump" class="hide-in-compact px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+          🔗 自动跳：关
         </button>
+        <span title="快捷键：[ / ] 开关左右栏 · Z 全屏专注 · M 开关动图沙盘 · , / . 动图上一拍/下一拍 · B 遮住注释盲测 · Q 引用所选提问 · +/- 调代码字号" class="px-1.5 py-0.5 rounded bg-[var(--secondary)] border border-[var(--border)] text-[var(--muted-foreground)] cursor-help select-none">
+          ⌨️ ?
+        </span>
       </div>
     </div>
 
     <!-- 实时调用栈面包屑 -->
-    <div class="flex items-center justify-between gap-2 overflow-x-auto py-0.5 text-xs">
+    <div id="header-row-breadcrumb" class="flex items-center justify-between gap-2 overflow-x-auto py-0.5 text-xs">
       <div class="flex items-center gap-1.5 shrink-0">
-        <span class="text-[var(--muted-foreground)] font-medium shrink-0">📍 当前调用栈：</span>
-        <div id="stack-breadcrumb" class="flex items-center gap-1.5 shrink-0"></div>
+        <span class="text-[var(--muted-foreground)] font-medium shrink-0">📍 调用栈：</span>
+        <div id="stack-breadcrumb" class="flex items-center gap-1 shrink-0"></div>
       </div>
-      <span class="text-[var(--muted-foreground)] hidden xl:inline shrink-0">
-        快捷键：<kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">[</kbd> <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">]</kbd> 侧栏 ·
-        <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">Z</kbd> 全屏 ·
-        <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">M</kbd> 动图 ·
-        <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">,</kbd> <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">.</kbd> 动图前后拍 ·
-        <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">B</kbd> 盲测 ·
-        <kbd class="px-1 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">Q</kbd> 引用提问
+      <span class="hide-in-compact text-[var(--muted-foreground)] hidden 2xl:inline shrink-0">
+        拖动任意分栏线可自由调节比例 · 半屏并排自动收起侧栏让位
       </span>
     </div>
   </header>
 
-  <!-- 主工作台：支持左右独立收起、贴边耳标展开与拖拽调宽的弹性三栏 -->
-  <main class="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
+  <!-- 主工作台：全高弹性三栏（窄窗自动折叠侧栏为贴边耳标，宽屏自动舒展） -->
+  <main id="main-workspace" class="flex-1 min-h-0 flex flex-row overflow-hidden">
 
     <!-- 左栏收起时的贴边迷你展开耳标 -->
-    <button id="left-ear" onclick="toggleLeft()" title="点击展开左侧 DFS 调用树 (快捷键 [ )" class="hidden shrink-0 w-7 bg-[var(--card)] hover:bg-[var(--secondary)] border-r border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-4">
+    <button id="left-ear" onclick="toggleLeft(true)" title="点击展开左侧 DFS 调用树 (快捷键 [ )" class="hidden shrink-0 w-6 bg-[var(--card)] hover:bg-[var(--secondary)] border-r border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-3">
       <span>▶</span>
-      <span class="writing-vertical tracking-widest font-medium">🌳 展开调用树 [</span>
+      <span class="writing-vertical tracking-widest font-medium">🌳 调用树 [</span>
     </button>
 
     <!-- 左列：逐函数 DFS 调用树 -->
-    <aside id="left-aside" style="width: 265px;" class="w-full lg:w-auto shrink-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-[var(--border)] bg-[var(--card)]">
-      <div class="shrink-0 px-3 py-2 border-b border-[var(--card-border)] bg-[var(--secondary)] flex items-center justify-between text-xs">
-        <span class="font-semibold">🌳 逐函数 DFS 调用树</span>
-        <button onclick="toggleLeft()" title="收起左栏 (快捷键 [ )" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+    <aside id="left-aside" style="width: 256px;" class="shrink-0 flex flex-col min-h-0 border-r border-[var(--border)] bg-[var(--card)]">
+      <div class="shrink-0 px-2.5 py-1.5 border-b border-[var(--card-border)] bg-[var(--secondary)] flex items-center justify-between text-xs">
+        <span class="font-semibold truncate">🌳 DFS 调用树</span>
+        <button onclick="toggleLeft(true)" title="收起左栏 (快捷键 [ )" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">
           ◀ 收起
         </button>
       </div>
-      <div id="tree-scroll" class="flex-1 overflow-y-auto max-h-[280px] lg:max-h-none py-1.5 pb-24 text-xs">
+      <div id="tree-scroll" class="flex-1 overflow-y-auto py-1.5 pb-24 text-xs">
         <div id="tree-root"></div>
       </div>
     </aside>
 
     <!-- 左栏拖拽调宽分隔条 -->
-    <div id="left-resizer" class="hidden lg:block pane-resizer" title="左右拖动可调节调用树宽度"></div>
+    <div id="left-resizer" class="pane-resizer" title="左右拖动可调节调用树宽度"></div>
 
-    <!-- 中列（主视觉核心，收起左右栏后自动 100% 铺满全屏） -->
-    <section id="center-scroll" class="flex-1 min-w-0 overflow-y-auto p-2.5 md:p-3 pb-32 space-y-3">
-      <div id="center-frame" class="max-w-[1520px] mx-auto space-y-3"></div>
+    <!-- 中列（取消死板 max-w 封顶，2K/4K 大屏 100% 铺满，小窗半屏零溢出） -->
+    <section id="center-scroll" style="padding: clamp(8px, 0.9vw, 16px); padding-bottom: 112px;" class="flex-1 min-w-0 overflow-y-auto space-y-3">
+      <div id="center-frame" class="w-full space-y-3"></div>
     </section>
 
     <!-- 右栏拖拽调宽分隔条 -->
-    <div id="right-resizer" class="hidden lg:block pane-resizer" title="左右拖动可调节控制台宽度"></div>
+    <div id="right-resizer" class="pane-resizer" title="左右拖动可调节控制台宽度"></div>
 
     <!-- 右列：压栈/弹栈控制台 -->
-    <aside id="right-aside" style="width: 300px;" class="w-full lg:w-auto shrink-0 overflow-y-auto p-3.5 pb-28 border-t lg:border-t-0 lg:border-l border-[var(--border)] bg-[var(--card)] space-y-3">
+    <aside id="right-aside" style="width: 290px;" class="shrink-0 overflow-y-auto p-3 pb-28 border-l border-[var(--border)] bg-[var(--card)] space-y-3">
       <div class="flex items-center justify-between text-xs pb-1 border-b border-[var(--card-border)]">
-        <span class="font-semibold text-[var(--muted-foreground)]">🧭 调用栈步进控制台</span>
-        <button onclick="toggleRight()" title="收起右栏 (快捷键 ] )" class="px-1.5 py-0.5 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+        <span class="font-semibold text-[var(--muted-foreground)] truncate">🧭 栈步进控制台</span>
+        <button onclick="toggleRight(true)" title="收起右栏 (快捷键 ] )" class="px-1.5 py-0.5 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">
           收起 ▶
         </button>
       </div>
@@ -196,9 +268,9 @@
     </aside>
 
     <!-- 右栏收起时的贴边迷你展开耳标 -->
-    <button id="right-ear" onclick="toggleRight()" title="点击展开右侧栈步进控制台 (快捷键 ] )" class="hidden shrink-0 w-7 bg-[var(--card)] hover:bg-[var(--secondary)] border-l border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-4">
+    <button id="right-ear" onclick="toggleRight(true)" title="点击展开右侧栈步进控制台 (快捷键 ] )" class="hidden shrink-0 w-6 bg-[var(--card)] hover:bg-[var(--secondary)] border-l border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-3">
       <span>◀</span>
-      <span class="writing-vertical tracking-widest font-medium">🧭 展开控制台 ]</span>
+      <span class="writing-vertical tracking-widest font-medium">🧭 控制台 ]</span>
     </button>
 
   </main>
@@ -207,7 +279,7 @@
     const VSCODE_PRIMARY_FILE = 'vscode://file//wsl.localhost/Ubuntu-20.04/home/djcccccc/android/lineage-23.2/system/agentos/loader/__SOURCE_FILENAME__';
     const VSCODE_SNAPSHOT_FILE = 'vscode://file/C:/Users/djcccccc/.gemini/config/skills/re-mod-study/projects/hydra-elf-loader/snapshots/__SOURCE_FILENAME__';
 
-    const NODES = [{"id": "entry", "parent": null, "fn": "main_entry()", "role": "entry", "defLine": 1, "endLine": 4, "callerLine": null, "returnNextLine": null, "returnHint": "顶层入口", "contract": "单函数完整呈现与逐行白话精注样板（支持双栏收起专注模式、动态内存沙盘插槽与一键引用提问）", "codeRows": [{"line": 1, "code": "int main_entry(int argc) {", "comment": "函数入口：接收参数个数 argc"}, {"line": 2, "code": "    if (argc <= 0) return -1;", "comment": "边界检查：参数个数异常时返回 -1"}, {"line": 3, "code": "    return 0;", "comment": "正常执行完毕返回 0"}, {"line": 4, "code": "}", "comment": ""}], "whys": [{"q": "为什么采用单函数完整逐行精注？", "a": "消除跳行省略导致的上下文断片，一眼顺读全部字面动作，遇到多指针数据结构或跨函数接力时直接挂载 ANIM_MODULES 分帧内存沙盘。"}], "deepDiveTopic": null}];
+    const NODES = [{"id": "entry", "parent": null, "fn": "main_entry()", "role": "entry", "defLine": 1, "endLine": 4, "callerLine": null, "returnNextLine": null, "returnHint": "顶层入口", "contract": "单函数完整呈现与逐行白话精注样板（支持多屏幕/任意窗口尺寸容器级自适应、双栏收起专注模式与动态内存沙盘插槽）", "codeRows": [{"line": 1, "code": "int main_entry(int argc) {", "comment": "函数入口：接收参数个数 argc"}, {"line": 2, "code": "    if (argc <= 0) return -1;", "comment": "边界检查：参数个数异常时返回 -1"}, {"line": 3, "code": "    return 0;", "comment": "正常执行完毕返回 0"}, {"line": 4, "code": "}", "comment": ""}], "whys": [{"q": "为什么采用全尺寸容器级自适应？", "a": "无论笔记本高缩放内屏、VS Code 左右半屏并排还是外接 2K/4K 大显示器，都能保证动图与代码同屏不截断。"}], "deepDiveTopic": null}];
 
     const ANIM_MODULES = /*__ANIM_MODULES__*/{};
 
@@ -246,7 +318,7 @@
         t.textContent = toastMsg || '✓ 已复制到剪贴板';
         t.classList.remove('hidden');
         clearTimeout(window.__cpTimer);
-        window.__cpTimer = setTimeout(() => t.classList.add('hidden'), 3400);
+        window.__cpTimer = setTimeout(() => t.classList.add('hidden'), 3200);
       }
     }
 
@@ -255,24 +327,105 @@
     let autoJumpVSCode = safeGet(STORAGE_PREFIX + '_auto') === '1';
     let useSnapshotPath = safeGet(STORAGE_PREFIX + '_snap') === '1';
 
-    let leftOpen = safeGet(STORAGE_PREFIX + '_left') !== '0';
-    // 默认收起右侧辅助栏（保留贴边展开耳标 ]），把宝贵横向空间全让给「左演示动图 + 右操控与代码」一屏双栏
-    let rightOpen = safeGet(STORAGE_PREFIX + '_right') === '1';
-    let prevBeforeZen = { left: true, right: false };
-    let leftWidth = parseInt(safeGet(STORAGE_PREFIX + '_lw') || '265', 10);
-    let rightWidth = parseInt(safeGet(STORAGE_PREFIX + '_rw') || '300', 10);
-    const FONT_STEPS = [12.5, 13.5, 15, 16.5];
+    // 多屏幕 / 分屏窗口自适应状态机
+    let winW = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+    let winH = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 760;
+    let centerAvailW = 920;
+    let stageAvailH = 540;
+
+    // 记忆用户是否在当前宽度档位手动点过侧栏；跨越宽/窄阈值时自动智能让位或恢复
+    let lastWidthBand = winW < 1080 ? 'narrow' : 'wide';
+    let manualLeftOverride = null;
+    let manualRightOverride = null;
+
+    let leftOpen = winW >= 1080 ? (safeGet(STORAGE_PREFIX + '_left') !== '0') : false;
+    let rightOpen = safeGet(STORAGE_PREFIX + '_right') === '1' && winW >= 1360;
+    let prevBeforeZen = { left: leftOpen, right: rightOpen };
+    let leftWidth = parseInt(safeGet(STORAGE_PREFIX + '_lw') || '0', 10) || Math.round(Math.min(310, Math.max(220, winW * 0.19)));
+    let rightWidth = parseInt(safeGet(STORAGE_PREFIX + '_rw') || '0', 10) || Math.round(Math.min(330, Math.max(250, winW * 0.21)));
+
+    const FONT_STEPS = [12, 13, 14.5, 16, 17.5];
     let fontIdx = parseInt(safeGet(STORAGE_PREFIX + '_fidx') || '1', 10);
     if (isNaN(fontIdx) || fontIdx < 0 || fontIdx >= FONT_STEPS.length) fontIdx = 1;
     let blindMode = false;
 
-    // 交互式动态内存沙盘状态机（初始落在你刚读到的 resetprop_patch_all，并打开第 1 幕方便从建表一路顺看到第 3 幕遍历）
+    // 交互式动态内存沙盘状态 + 可自由拖拽的「左图:右码」比例与画布缩放档位
     let animOpen = true;
     let animActKey = 'act1_build';
     let animFrameIdx = 0;
     let animPlaying = false;
     let animTimer = null;
     let animIntervalMs = 1750;
+
+    // 横向并排时左画布占比 (36% ~ 74%，默认 58%)；极窄窗上下双舱同屏时上画布高度占比 (32% ~ 68%，默认 48%)
+    let stageSplitPct = parseFloat(safeGet(STORAGE_PREFIX + '_split_pct') || '58');
+    if (isNaN(stageSplitPct) || stageSplitPct < 36 || stageSplitPct > 74) stageSplitPct = 58;
+    let stageVertPct = parseFloat(safeGet(STORAGE_PREFIX + '_vsplit_pct') || '48');
+    if (isNaN(stageVertPct) || stageVertPct < 32 || stageVertPct > 68) stageVertPct = 48;
+
+    const CANVAS_ZOOM_STEPS = [0.78, 0.88, 1.0, 1.12, 1.25];
+    let canvasZoomIdx = parseInt(safeGet(STORAGE_PREFIX + '_czoom') || '2', 10);
+    if (isNaN(canvasZoomIdx) || canvasZoomIdx < 0 || canvasZoomIdx >= CANVAS_ZOOM_STEPS.length) canvasZoomIdx = 2;
+
+    function changeCanvasZoom(delta) {
+      if (delta === 0) canvasZoomIdx = 2;
+      else canvasZoomIdx = Math.max(0, Math.min(CANVAS_ZOOM_STEPS.length - 1, canvasZoomIdx + delta));
+      safeSet(STORAGE_PREFIX + '_czoom', String(canvasZoomIdx));
+      renderCenterOnly();
+    }
+
+    // 沙盘是走「左图右码横向双栏」还是「极窄窗上下钉死双舱」（阈值：中间容器真实净宽 < 680px）
+    function isStageStackedMode() {
+      return centerAvailW < 680;
+    }
+
+    function measureAndAdaptViewport(fromResizeEvent = false) {
+      winW = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+      winH = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 760;
+
+      // 1. 矮窗口 (< 660px) 或极窄窗 (< 760px) 自动开启单行紧凑顶栏，省出 36px 首屏高度
+      const compact = (winH < 660 || winW < 760);
+      if (document.body && document.body.classList) {
+        document.body.classList.toggle('compact-chrome', compact);
+      }
+
+      // 2. 跨越分屏宽度阈值 (1080px) 时自动折叠/展开侧栏，无需手工每次开关
+      const band = winW < 1080 ? 'narrow' : 'wide';
+      if (fromResizeEvent && band !== lastWidthBand) {
+        lastWidthBand = band;
+        if (band === 'narrow') {
+          if (manualLeftOverride !== true) leftOpen = false;
+          if (manualRightOverride !== true) rightOpen = false;
+        } else {
+          if (manualLeftOverride !== false) leftOpen = safeGet(STORAGE_PREFIX + '_left') !== '0';
+        }
+      }
+
+      // 防止小窗口下之前拖宽过的侧栏吃光中间空间
+      const maxSideW = Math.max(190, Math.floor(winW * 0.36));
+      if (leftWidth > maxSideW) leftWidth = maxSideW;
+      if (rightWidth > maxSideW) rightWidth = maxSideW;
+
+      applyPaneLayout();
+
+      // 3. 精确计算扣除顶栏与侧栏后，中间主舞台的真实可用像素宽与可用像素高
+      const hdrEl = document.getElementById('top-header');
+      const hdrH = (hdrEl && hdrEl.offsetHeight) ? hdrEl.offsetHeight : (compact ? 48 : 74);
+      const centerEl = document.getElementById('center-scroll');
+      const usedLeft = leftOpen ? (leftWidth + 5) : 24;
+      const usedRight = rightOpen ? (rightWidth + 5) : 24;
+      centerAvailW = (centerEl && centerEl.clientWidth) ? centerEl.clientWidth : Math.max(320, winW - usedLeft - usedRight - 24);
+      // 预留底部安全边距避开 Antigravity 悬浮「随意提问」胶囊
+      stageAvailH = Math.max(340, winH - hdrH - (compact ? 24 : 34));
+
+      const vBadge = document.getElementById('viewport-mode-badge');
+      if (vBadge) {
+        const modeTxt = isStageStackedMode()
+          ? '📱 窄窗上下双舱同屏'
+          : (winW < 1080 ? '🪟 分屏紧凑左图右码' : (winW >= 1700 ? '🖥️ 大屏全宽铺满' : '💻 标准左图右码'));
+        vBadge.textContent = modeTxt;
+      }
+    }
 
     function getActiveAnimModule(cur) {
       if (!cur || !cur.animId || !ANIM_MODULES[cur.animId]) return null;
@@ -301,12 +454,14 @@
       animFrameIdx = 0;
       animOpen = true;
       renderCenterOnly();
+      scrollActiveAnimCodeLine();
     }
 
     function resetAnimAct() {
       stopAnimPlay();
       animFrameIdx = 0;
       renderCenterOnly();
+      scrollActiveAnimCodeLine();
     }
 
     function goAnimFrame(idx) {
@@ -316,6 +471,7 @@
       if (!act) return;
       animFrameIdx = Math.max(0, Math.min(act.frames.length - 1, idx));
       renderCenterOnly();
+      scrollActiveAnimCodeLine();
     }
 
     function stepAnimFrame(delta) {
@@ -330,6 +486,16 @@
       }
       animFrameIdx = next;
       renderCenterOnly();
+      scrollActiveAnimCodeLine();
+    }
+
+    // 当代码框在矮窗口或窄窗下出现局部滚动条时，自动将当前 ▶ 执行行居中到代码窗视野正中央（零外层视口跳动）
+    function scrollActiveAnimCodeLine() {
+      const box = document.getElementById('anim-code-scroll');
+      const row = document.getElementById('anim-active-code-row');
+      if (!box || !row) return;
+      if (box.scrollHeight <= box.clientHeight + 4) return;
+      scrollInside(box, row);
     }
 
     function toggleAnimPlay() {
@@ -344,6 +510,7 @@
       if (animFrameIdx >= act.frames.length - 1) animFrameIdx = 0;
       animPlaying = true;
       renderCenterOnly();
+      scrollActiveAnimCodeLine();
       animTimer = setInterval(() => {
         const m = getActiveAnimModule(NODE_MAP[currentId]);
         const a = getActiveAnimAct(m);
@@ -354,6 +521,7 @@
         }
         animFrameIdx++;
         renderCenterOnly();
+        scrollActiveAnimCodeLine();
       }, animIntervalMs);
     }
 
@@ -422,7 +590,7 @@
 
     function scrollInside(container, targetEl) {
       if (!container || !targetEl) return;
-      const dest = container.scrollTop + (targetEl.getBoundingClientRect().top - container.getBoundingClientRect().top) - (container.clientHeight * 0.3);
+      const dest = container.scrollTop + (targetEl.getBoundingClientRect().top - container.getBoundingClientRect().top) - (container.clientHeight * 0.32);
       container.scrollTo({ top: Math.max(0, dest), behavior: 'smooth' });
     }
 
@@ -473,13 +641,10 @@
         lAside.style.width = leftWidth + 'px';
         lAside.classList.toggle('hidden', !leftOpen);
       }
-      if (lRes) {
-        lRes.classList.toggle('lg:block', leftOpen);
-        lRes.classList.toggle('lg:hidden', !leftOpen);
-      }
+      if (lRes) lRes.classList.toggle('hidden', !leftOpen);
       if (lEar) {
         lEar.className = (!leftOpen)
-          ? 'hidden lg:flex shrink-0 w-7 bg-[var(--card)] hover:bg-[var(--secondary)] border-r border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-4'
+          ? 'flex shrink-0 w-6 bg-[var(--card)] hover:bg-[var(--secondary)] border-r border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-3'
           : 'hidden';
       }
 
@@ -487,13 +652,10 @@
         rAside.style.width = rightWidth + 'px';
         rAside.classList.toggle('hidden', !rightOpen);
       }
-      if (rRes) {
-        rRes.classList.toggle('lg:block', rightOpen);
-        rRes.classList.toggle('lg:hidden', !rightOpen);
-      }
+      if (rRes) rRes.classList.toggle('hidden', !rightOpen);
       if (rEar) {
         rEar.className = (!rightOpen)
-          ? 'hidden lg:flex shrink-0 w-7 bg-[var(--card)] hover:bg-[var(--secondary)] border-l border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-4'
+          ? 'flex shrink-0 w-6 bg-[var(--card)] hover:bg-[var(--secondary)] border-l border-[var(--border)] flex-col items-center justify-center gap-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer select-none py-3'
           : 'hidden';
       }
 
@@ -502,44 +664,51 @@
       const bRight = document.getElementById('btn-top-right');
       const bZen = document.getElementById('btn-top-zen');
       if (bLeft) bLeft.className = leftOpen
-        ? 'px-2 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] font-medium'
-        : 'px-2 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+        ? 'px-2 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] font-medium cursor-pointer'
+        : 'px-2 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
       if (bRight) bRight.className = rightOpen
-        ? 'px-2 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] font-medium'
-        : 'px-2 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+        ? 'px-2 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] font-medium cursor-pointer'
+        : 'px-2 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
       if (bZen) {
-        bZen.textContent = isZen ? '🧘 退出专注 (Z)' : '🧘 专注全屏 (Z)';
+        bZen.textContent = isZen ? '🧘 恢复侧栏 (Z)' : '🧘 专注 (Z)';
         bZen.className = isZen
-          ? 'px-2.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
-          : 'px-2.5 py-0.5 rounded font-medium text-[var(--foreground)] hover:text-[var(--primary)]';
+          ? 'px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer'
+          : 'px-2 py-0.5 rounded font-medium text-[var(--foreground)] hover:text-[var(--primary)] cursor-pointer';
       }
     }
 
-    function toggleLeft() {
+    function toggleLeft(isManual = false) {
       leftOpen = !leftOpen;
+      if (isManual) manualLeftOverride = leftOpen;
       safeSet(STORAGE_PREFIX + '_left', leftOpen ? '1' : '0');
-      applyPaneLayout();
+      measureAndAdaptViewport(false);
+      renderCenterOnly();
     }
 
-    function toggleRight() {
+    function toggleRight(isManual = false) {
       rightOpen = !rightOpen;
+      if (isManual) manualRightOverride = rightOpen;
       safeSet(STORAGE_PREFIX + '_right', rightOpen ? '1' : '0');
-      applyPaneLayout();
+      measureAndAdaptViewport(false);
+      renderCenterOnly();
     }
 
     function toggleZen() {
       if (!leftOpen && !rightOpen) {
         leftOpen = prevBeforeZen.left;
         rightOpen = prevBeforeZen.right;
-        if (!leftOpen && !rightOpen) { leftOpen = true; rightOpen = true; }
+        if (!leftOpen && !rightOpen) { leftOpen = true; rightOpen = false; }
       } else {
         prevBeforeZen = { left: leftOpen, right: rightOpen };
         leftOpen = false;
         rightOpen = false;
       }
+      manualLeftOverride = leftOpen;
+      manualRightOverride = rightOpen;
       safeSet(STORAGE_PREFIX + '_left', leftOpen ? '1' : '0');
       safeSet(STORAGE_PREFIX + '_right', rightOpen ? '1' : '0');
-      applyPaneLayout();
+      measureAndAdaptViewport(false);
+      renderCenterOnly();
     }
 
     function changeFontSize(delta) {
@@ -561,7 +730,7 @@
           e.preventDefault();
           lRes.classList.add('dragging');
           const onMove = (ev) => {
-            leftWidth = Math.max(180, Math.min(520, ev.clientX));
+            leftWidth = Math.max(180, Math.min(Math.floor(winW * 0.45), ev.clientX));
             const lAside = document.getElementById('left-aside');
             if (lAside) lAside.style.width = leftWidth + 'px';
           };
@@ -570,6 +739,8 @@
             safeSet(STORAGE_PREFIX + '_lw', String(leftWidth));
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
+            measureAndAdaptViewport(false);
+            renderCenterOnly();
           };
           document.addEventListener('mousemove', onMove);
           document.addEventListener('mouseup', onUp);
@@ -580,7 +751,7 @@
           e.preventDefault();
           rRes.classList.add('dragging');
           const onMove = (ev) => {
-            rightWidth = Math.max(220, Math.min(500, window.innerWidth - ev.clientX));
+            rightWidth = Math.max(210, Math.min(Math.floor(winW * 0.45), winW - ev.clientX));
             const rAside = document.getElementById('right-aside');
             if (rAside) rAside.style.width = rightWidth + 'px';
           };
@@ -589,11 +760,46 @@
             safeSet(STORAGE_PREFIX + '_rw', String(rightWidth));
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
+            measureAndAdaptViewport(false);
+            renderCenterOnly();
           };
           document.addEventListener('mousemove', onMove);
           document.addEventListener('mouseup', onUp);
         });
       }
+    }
+
+    // 沙盘内部可拖拽分屏线（横向模式拖左右宽度比，极窄模式拖上下高度比）
+    function startStageSplitDrag(ev, axis) {
+      ev.preventDefault();
+      const splitWrap = document.getElementById('anim-split-wrap');
+      const handle = ev.currentTarget;
+      if (!splitWrap) return;
+      if (handle && handle.classList) handle.classList.add('dragging');
+      const rect = splitWrap.getBoundingClientRect();
+
+      const onMove = (e) => {
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        if (axis === 'col' && rect.width > 100) {
+          stageSplitPct = Math.round(Math.max(36, Math.min(74, ((clientX - rect.left) / rect.width) * 100)));
+          const lp = document.getElementById('anim-left-pane');
+          if (lp) lp.style.width = stageSplitPct + '%';
+        } else if (axis === 'row' && rect.height > 100) {
+          stageVertPct = Math.round(Math.max(32, Math.min(68, ((clientY - rect.top) / rect.height) * 100)));
+          const tp = document.getElementById('anim-left-pane');
+          if (tp) tp.style.height = stageVertPct + '%';
+        }
+      };
+      const onUp = () => {
+        if (handle && handle.classList) handle.classList.remove('dragging');
+        safeSet(STORAGE_PREFIX + '_split_pct', String(stageSplitPct));
+        safeSet(STORAGE_PREFIX + '_vsplit_pct', String(stageVertPct));
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
     }
 
     function copyAnnotatedFunction() {
@@ -676,8 +882,8 @@
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-      if (e.key === '[') { e.preventDefault(); toggleLeft(); }
-      else if (e.key === ']') { e.preventDefault(); toggleRight(); }
+      if (e.key === '[') { e.preventDefault(); toggleLeft(true); }
+      else if (e.key === ']') { e.preventDefault(); toggleRight(true); }
       else if (e.key === 'z' || e.key === 'Z' || e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleZen(); }
       else if (e.key === 'm' || e.key === 'M') {
         if (getActiveAnimModule(NODE_MAP[currentId])) { e.preventDefault(); toggleAnimPanel(); }
@@ -707,6 +913,20 @@
         }
       });
       return children.filter(c => !doneSet.has(c.id));
+    }
+
+    // 矢量 SVG 箭头组件（100% ~ 200% 任意 DPI 倍率下永不发糊）
+    function svgArrow(colorHex, labelText, isBold) {
+      const sw = isBold ? '2.4' : '1.8';
+      return (
+        `<div class="flex flex-col items-center justify-center px-0.5 select-none shrink-0">` +
+          `${labelText ? `<span style="color:${colorHex}" class="text-[10px] font-mono leading-none mb-0.5 whitespace-nowrap">${labelText}</span>` : ''}` +
+          `<svg width="26" height="12" viewBox="0 0 26 12" fill="none" xmlns="http://www.w3.org/2000/svg">` +
+            `<line x1="1" y1="6" x2="21" y2="6" stroke="${colorHex}" stroke-width="${sw}" stroke-linecap="round"/>` +
+            `<path d="M18 2L24 6L18 10" stroke="${colorHex}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>` +
+          `</svg>` +
+        `</div>`
+      );
     }
 
     function renderHeapCabinetCard(node, isStaging) {
@@ -754,12 +974,12 @@
         : (node.badge ? `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${badgeCls} truncate" title="${esc(node.badge)}">${esc(node.badge)}</span>` : '');
 
       return (
-        `<div title="${esc(node.heapCopyHint || node.slotNo || 'prop_entry_t (24B)')}" class="w-[174px] rounded-xl ${borderCls} ${extraAnim} overflow-hidden font-mono text-xs shadow-sm">` +
+        `<div title="${esc(node.heapCopyHint || node.slotNo || 'prop_entry_t (24B)')}" class="heap-cabinet-card rounded-xl ${borderCls} ${extraAnim} overflow-hidden font-mono text-xs shadow-sm">` +
           `<div class="px-2 py-1 ${headerBg} border-b border-[#30363d] flex items-center justify-between gap-1">` +
             `<span class="font-bold shrink-0">🗄️${esc(node.addr)}</span>` +
             `${topBadge}` +
           `</div>` +
-          `<div class="px-2 py-1.5 space-y-0.5 text-[11px] leading-[1.45]">` +
+          `<div class="px-2 py-1.5 space-y-0.5 text-[11.5px] leading-[1.45]">` +
             `<div class="flex items-baseline gap-1"><span class="text-[#8b949e] shrink-0">key:</span><span class="text-[#ce9178] truncate" title="${esc(node.keyStr)}">${esc(node.keyStr)}</span></div>` +
             `<div class="flex items-baseline gap-1"><span class="text-[#8b949e] shrink-0">val:</span><span class="text-[#a5d6ff] truncate" title="${esc(node.valStr)}">${esc(node.valStr)}</span></div>` +
             `<div class="flex items-baseline gap-1 pt-0.5 border-t border-[#262c34]"><span class="text-[#8b949e] shrink-0">next:</span><span class="${nextCls} font-bold truncate">${esc(node.nextVal)}</span></div>` +
@@ -802,22 +1022,33 @@
       const safeIdx = Math.max(0, Math.min(act.frames.length - 1, animFrameIdx));
       const frame = act.frames[safeIdx];
       const execSet = new Set(animOpen ? (frame.execLines || []) : []);
+      const stacked = isStageStackedMode();
+      const cZoom = CANVAS_ZOOM_STEPS[canvasZoomIdx];
 
       const relatedPills = (mod.relatedNodes || []).map(rn => {
         const isCur = rn.id === cur.id;
         return `<button onclick="jumpFromAnimNode('${rn.id}')" class="px-2 py-0.5 rounded font-mono text-[11px] border cursor-pointer ${isCur ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--primary)]'}">${esc(rn.label)}</button>`;
       }).join('');
 
+      const zoomControls = animOpen
+        ? `<div class="flex items-center rounded bg-[var(--card)] border border-[var(--border)] px-1 text-[11px]" title="缩放左侧内存画布以适配节点数量或大屏远看">` +
+            `<button onclick="changeCanvasZoom(-1)" class="px-1.5 py-0.5 hover:text-[var(--primary)] cursor-pointer">-</button>` +
+            `<button onclick="changeCanvasZoom(0)" class="px-1 font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">${Math.round(cZoom * 100)}%</button>` +
+            `<button onclick="changeCanvasZoom(1)" class="px-1.5 py-0.5 hover:text-[var(--primary)] cursor-pointer">+</button>` +
+          `</div>`
+        : '';
+
       const headerBar =
-        `<div class="px-3 py-2 bg-[var(--secondary)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">` +
+        `<div class="shrink-0 px-3 py-1.5 bg-[var(--secondary)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-1.5">` +
           `<div class="flex flex-wrap items-center gap-1.5 min-w-0">` +
-            `<span class="text-xs font-semibold text-[var(--primary)]">🎬 左图右码动态内存沙盘</span>` +
+            `<span class="text-xs font-semibold text-[var(--primary)]">🎬 动态内存沙盘</span>` +
             `<div class="hidden xl:flex items-center gap-1">${relatedPills}</div>` +
           `</div>` +
           `<div class="flex items-center gap-1.5">` +
+            `${zoomControls}` +
             `${vsBtn(cur.defLine, cur.fn + ' L' + cur.defLine)}` +
             `<button onclick="toggleAnimPanel()" class="px-2.5 py-0.5 rounded-md bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-xs font-medium cursor-pointer shrink-0">` +
-              `${animOpen ? '▲ 收起动图看下方全行精注 (M)' : '▼ 展开左图右码动态沙盘 (M)'}` +
+              `${animOpen ? '▲ 收起动图 (M)' : '▼ 展开动态内存沙盘 (M)'}` +
             `</button>` +
           `</div>` +
         `</div>`;
@@ -829,12 +1060,12 @@
         };
       }
 
-      // ================= 右栏（5列）：幕切换 + 操控台 + 合并式联动 C 代码窗 =================
+      // ================= 操控台（永远置顶钉死） + 独立滚动联动代码窗 =================
       const SHORT_TAB_NAMES = {
-        'act1_build': '① 循环建表(14拍)',
-        'act2_override': '② 同名覆盖(5拍)',
-        'act3_traverse': '③ for遍历(8拍)',
-        'act4_bug': '💥 写反死循环(4拍)'
+        'act1_build': '① 建表(14)',
+        'act2_override': '② 覆盖(5)',
+        'act3_traverse': '③ 遍历(8)',
+        'act4_bug': '💥 写反(4)'
       };
       const actTabsHtml = mod.acts.map(a => {
         const isAct = a.key === act.key;
@@ -842,7 +1073,7 @@
         let cls = 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--primary)]';
         if (isAct && isBug) cls = 'bg-[#da3633] text-white border-[#f85149] font-semibold';
         else if (isAct) cls = 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold';
-        return `<button onclick="switchAnimAct('${a.key}')" class="px-2 py-1 rounded-md border text-xs transition-colors cursor-pointer ${cls}">${esc(SHORT_TAB_NAMES[a.key] || a.tabLabel)}</button>`;
+        return `<button onclick="switchAnimAct('${a.key}')" class="px-2 py-0.5 rounded-md border text-xs transition-colors cursor-pointer ${cls}">${esc(SHORT_TAB_NAMES[a.key] || a.tabLabel)}</button>`;
       }).join('');
 
       const scrubberHtml = act.frames.map((f, idx) => {
@@ -855,7 +1086,7 @@
         return `<button onclick="goAnimFrame(${idx})" title="第 ${idx + 1} 拍：${esc(f.tag)}" class="w-5 h-5 rounded text-[11px] font-mono border cursor-pointer flex items-center justify-center ${dotCls}">${idx + 1}</button>`;
       }).join('');
 
-      // 将当前幕关联的 1~2 段函数合并进同一个紧凑代码窗，彻底消灭上下双代码框占高
+      let markedFirstExecRow = false;
       const unifiedCodeSections = act.codePanes.map((pane, pIdx) => {
         const jumpBtn = (pane.jumpNodeId && pane.jumpNodeId !== cur.id && NODE_MAP[pane.jumpNodeId])
           ? `<button onclick="jumpFromAnimNode('${pane.jumpNodeId}')" class="px-1.5 py-0.2 rounded bg-[#264f78] hover:bg-[#31689e] text-white text-[10.5px] font-sans cursor-pointer shrink-0">切到此帧 ➔</button>`
@@ -869,13 +1100,18 @@
           const key = r.line !== undefined ? r.line : r.pseudoTag;
           const raw = r.code !== undefined ? r.code : r.pseudoCode;
           const active = execSet.has(key);
+          let rowIdAttr = '';
+          if (active && !markedFirstExecRow) {
+            markedFirstExecRow = true;
+            rowIdAttr = ' id="anim-active-code-row"';
+          }
           const rowBg = active ? 'bg-[#d29922]/25 border-l-4 border-[#ffa657]' : 'border-l-4 border-transparent';
           const ptr = active ? '▶' : ' ';
           const lnCell = r.line !== undefined
             ? `<a href="${activeBase()}:${r.line}:1" title="跳到 VS Code L${r.line}" class="w-8 shrink-0 text-right ${active ? 'text-[#ffa657] font-bold' : 'text-[#858585]'} hover:text-[#58a6ff] no-underline select-none text-[11px]">${r.line}</a>`
             : `<span class="w-8 shrink-0 text-right text-[#ff7b72] select-none text-[10.5px]">${esc(r.pseudoTag)}</span>`;
           return (
-            `<div class="px-2 py-[1.5px] flex items-baseline gap-1.5 font-mono text-[12px] leading-[1.52] ${rowBg}">` +
+            `<div${rowIdAttr} class="px-2 py-[1.5px] flex items-baseline gap-1.5 font-mono text-[12px] leading-[1.5] ${rowBg}">` +
               `<span class="w-2.5 shrink-0 text-[#ffa657] font-bold select-none text-[11px]">${ptr}</span>` +
               `${lnCell}` +
               `<div class="flex-1 min-w-0 whitespace-pre-wrap break-words">${highlightC(raw)}</div>` +
@@ -885,25 +1121,25 @@
         return sectionHeader + `<div class="py-0.5">${rowsHtml}</div>`;
       }).join('');
 
-      const rightControlAndCodeCol =
-        `<div class="md:col-span-5 flex flex-col gap-2 min-w-0">` +
-          `<div class="p-2.5 rounded-xl bg-[var(--secondary)] border border-[var(--card-border)] space-y-2">` +
+      const rightControlAndCodePane =
+        `<div id="anim-right-pane" class="flex-1 min-w-0 min-h-0 flex flex-col gap-2">` +
+          `<div class="shrink-0 p-2 rounded-xl bg-[var(--secondary)] border border-[var(--card-border)] space-y-1.5">` +
             `<div class="flex flex-wrap items-center gap-1">${actTabsHtml}</div>` +
-            `<div class="flex flex-wrap items-center gap-1.5 text-xs">` +
+            `<div class="flex flex-wrap items-center gap-1 text-xs">` +
               `<button onclick="resetAnimAct()" title="重置回第 1 拍" class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">⏮</button>` +
-              `<button onclick="stepAnimFrame(-1)" ${safeIdx === 0 ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-40 cursor-pointer">◀ 上一拍</button>` +
-              `<button onclick="toggleAnimPlay()" class="px-2.5 py-1 rounded border ${animPlaying ? 'bg-[#9e6a03] text-white border-[#d29922]' : 'bg-[var(--card)] border-[var(--primary)] text-[var(--primary)]'} font-semibold cursor-pointer">${animPlaying ? '⏸ 暂停' : '▶ 慢放'}</button>` +
-              `<button onclick="stepAnimFrame(1)" ${safeIdx >= act.frames.length - 1 ? 'disabled' : ''} class="flex-1 py-1 px-3 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-95 disabled:opacity-40 cursor-pointer text-center">下一拍 (.) ▶</button>` +
-              `<button onclick="toggleAnimSpeed()" title="切换慢放间隔" class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">${animIntervalMs === 1750 ? '1.8s' : '1.1s'}</button>` +
+              `<button onclick="stepAnimFrame(-1)" ${safeIdx === 0 ? 'disabled' : ''} class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-40 cursor-pointer">◀ 上一拍</button>` +
+              `<button onclick="toggleAnimPlay()" class="px-2 py-1 rounded border ${animPlaying ? 'bg-[#9e6a03] text-white border-[#d29922]' : 'bg-[var(--card)] border-[var(--primary)] text-[var(--primary)]'} font-semibold cursor-pointer">${animPlaying ? '⏸ 暂停' : '▶ 慢放'}</button>` +
+              `<button onclick="stepAnimFrame(1)" ${safeIdx >= act.frames.length - 1 ? 'disabled' : ''} class="flex-1 py-1 px-2.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-95 disabled:opacity-40 cursor-pointer text-center whitespace-nowrap">下一拍 (.) ▶</button>` +
+              `<button onclick="toggleAnimSpeed()" title="切换慢放间隔" class="px-1.5 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">${animIntervalMs === 1750 ? '1.8s' : '1.1s'}</button>` +
             `</div>` +
-            `<div class="flex flex-wrap items-center gap-1 pt-0.5">${scrubberHtml}</div>` +
+            `<div class="flex flex-wrap items-center gap-1">${scrubberHtml}</div>` +
           `</div>` +
-          `<div class="vsc-editor rounded-xl border border-[#30363d] overflow-hidden shadow-sm">` +
+          `<div id="anim-code-scroll" class="flex-1 min-h-0 overflow-y-auto vsc-editor rounded-xl border border-[#30363d] shadow-sm">` +
             `${unifiedCodeSections}` +
           `</div>` +
         `</div>`;
 
-      // ================= 左栏（7列）：一屏集成的演示动图舞台（全局区 + 栈区 + 自动折行堆链表 + 本拍解说） =================
+      // ================= 内存动态演示画布（支持独立滚动与等比矢量缩放） =================
       const g = frame.globals;
       const headBoxCls = g.headChanged
         ? 'border-2 border-[#ffa657] bg-[#2b2111] mem-card-active'
@@ -914,7 +1150,7 @@
 
       const stackCardsHtml = (frame.stackFrames || []).map(sf => {
         if (sf.status === 'popped') {
-          return `<div class="px-2.5 py-1.5 rounded-lg border border-dashed border-[#484f58] bg-[#14181e] text-xs text-[#8b949e]">💨 <strong class="text-[#c9d1d9]">${esc(sf.fn)}</strong> 已销毁（临时变量 e 消失，堆柜完好保留）</div>`;
+          return `<div class="px-2.5 py-1 rounded-lg border border-dashed border-[#484f58] bg-[#14181e] text-xs text-[#8b949e]">💨 <strong class="text-[#c9d1d9]">${esc(sf.fn)}</strong> 已销毁（临时变量 e 消失，堆柜完好保留）</div>`;
         }
         const varsHtml = (sf.vars || []).map(v =>
           `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded border ${v.highlight ? 'border-[#a371f7] bg-[#261b3d] text-[#e6edf3]' : 'border-[#30363d] bg-[#0d1117] text-[#c9d1d9]'} font-mono text-xs">` +
@@ -923,7 +1159,7 @@
           `</span>`
         ).join('');
         return (
-          `<div class="px-2.5 py-1.5 rounded-lg border border-[#30363d] bg-[#161b22] flex flex-wrap items-center gap-1.5">` +
+          `<div class="px-2 py-1 rounded-lg border border-[#30363d] bg-[#161b22] flex flex-wrap items-center gap-1.5">` +
             `<span class="text-xs font-mono font-semibold text-[#d2a8ff] shrink-0">⚡${esc(sf.fn)}:</span>` +
             `${varsHtml}` +
           `</div>`
@@ -932,32 +1168,31 @@
 
       const topZonesRow =
         `<div class="grid grid-cols-1 sm:grid-cols-12 gap-2">` +
-          `<div class="sm:col-span-5 rounded-xl border border-[#30363d] bg-[#0d1117] p-2.5 space-y-1.5">` +
+          `<div class="sm:col-span-5 rounded-xl border border-[#30363d] bg-[#0d1117] p-2 space-y-1">` +
             `<div class="flex items-center justify-between text-xs">` +
-              `<span class="font-semibold text-[#58a6ff]">🏛️ 1. 全局静态区 (常驻)</span>` +
+              `<span class="font-semibold text-[#58a6ff]">🏛️ 1. 全局静态区</span>` +
               `<span class="text-[10.5px] font-mono text-[#8b949e]">L229-230</span>` +
             `</div>` +
             `<div class="grid grid-cols-2 gap-1.5 font-mono">` +
-              `<div class="px-2 py-1.5 rounded-lg ${headBoxCls}">` +
+              `<div class="px-2 py-1 rounded-lg ${headBoxCls}">` +
                 `<div class="flex items-center justify-between text-[10.5px] text-[#8b949e]"><span>g_prop_table</span>${g.headChanged ? '<span class="px-1 rounded bg-[#9e6a03] text-white font-sans text-[10px]">改!</span>' : ''}</div>` +
                 `<div class="text-xs md:text-sm font-bold ${g.headVal === 'NULL' ? 'text-[#8b949e]' : 'text-[#ffa657]'}">${esc(g.headVal)}</div>` +
               `</div>` +
-              `<div class="px-2 py-1.5 rounded-lg ${cntBoxCls}">` +
+              `<div class="px-2 py-1 rounded-lg ${cntBoxCls}">` +
                 `<div class="flex items-center justify-between text-[10.5px] text-[#8b949e]"><span>g_prop_count</span>${g.countChanged ? '<span class="px-1 rounded bg-[#238636] text-white font-sans text-[10px]">+1</span>' : ''}</div>` +
                 `<div class="text-xs md:text-sm font-bold text-[#7ee787]">${g.countVal}</div>` +
               `</div>` +
             `</div>` +
           `</div>` +
-          `<div class="sm:col-span-7 rounded-xl border border-[#30363d] bg-[#0d1117] p-2.5 space-y-1.5">` +
+          `<div class="sm:col-span-7 rounded-xl border border-[#30363d] bg-[#0d1117] p-2 space-y-1">` +
             `<div class="flex items-center justify-between text-xs">` +
               `<span class="font-semibold text-[#d2a8ff]">⚡ 2. 函数栈帧 Stack (return 即销毁)</span>` +
-              `<span class="text-[10.5px] text-[#8b949e]">临时游标住这</span>` +
+              `<span class="text-[10.5px] text-[#8b949e]">局部变量住这</span>` +
             `</div>` +
             `<div class="space-y-1">${stackCardsHtml}</div>` +
           `</div>` +
         `</div>`;
 
-      // 区域 3：支持自动折行（零横向滚动条）的堆内存链条画布
       let heapItemsHtml = '';
       const st = frame.stagingNode;
       const ch = frame.chainNodes || [];
@@ -966,29 +1201,24 @@
       if (st) {
         heapItemsHtml += renderHeapCabinetCard(st, true);
         if (st.nextLinkedToOldHead) {
-          heapItemsHtml +=
-            `<div class="flex flex-col items-center justify-center px-1 text-xs font-mono text-[#7ee787]">` +
-              `<span class="px-1.5 py-0.5 rounded bg-[#193823] border border-[#3fb950] font-sans text-[10.5px] font-semibold">★L246拉旧头</span>` +
-              `<span class="text-xs font-bold">══${esc(st.nextVal)}══▶</span>` +
-            `</div>`;
+          heapItemsHtml += svgArrow('#7ee787', '★L246拉旧头', true);
         } else {
           heapItemsHtml +=
-            `<div class="flex flex-col items-center justify-center px-1.5 text-xs text-[#8b949e]">` +
-              `<span class="px-1.5 py-0.5 rounded bg-[#161b22] border border-dashed border-[#484f58] text-[10.5px]">尚未挂钩</span>` +
-            `</div>`;
+            `<div class="px-1.5 py-0.5 rounded bg-[#161b22] border border-dashed border-[#484f58] text-[10.5px] text-[#8b949e]">尚未挂钩</div>`;
         }
       }
 
       heapItemsHtml +=
-        `<div class="px-2 py-2 rounded-lg bg-[#1b222c] border border-[#388bfd] text-xs font-mono flex flex-col items-center justify-center">` +
+        `<div class="px-2 py-1.5 rounded-lg bg-[#1b222c] border border-[#388bfd] text-xs font-mono flex flex-col items-center justify-center">` +
           `<span class="text-[10px] font-sans text-[#8b949e]">车头便签</span>` +
-          `<span class="font-bold text-[#58a6ff] text-[11.5px]">g_prop_table</span>` +
-          `<span class="text-[#ffa657] font-bold text-xs">${esc(g.headVal)} ══▶</span>` +
-        `</div>`;
+          `<span class="font-bold text-[#58a6ff] text-[11px]">g_prop_table</span>` +
+          `<span class="text-[#ffa657] font-bold text-xs">${esc(g.headVal)}</span>` +
+        `</div>` +
+        svgArrow('#58a6ff', '', true);
 
       if (ch.length === 0) {
         heapItemsHtml +=
-          `<div class="px-3.5 py-4 rounded-xl border border-dashed border-[#484f58] bg-[#161b22] font-mono text-xs text-[#8b949e]">` +
+          `<div class="px-3 py-3 rounded-xl border border-dashed border-[#484f58] bg-[#161b22] font-mono text-xs text-[#8b949e]">` +
             `🛑 NULL (空链表)` +
           `</div>`;
       } else {
@@ -1001,15 +1231,11 @@
                 `<span class="font-sans text-[10.5px]">next 指回自己</span>` +
               `</div>`;
           } else {
-            const hopCls = nd.arrowHop ? 'text-[#d2a8ff] font-bold' : 'text-[#8b949e]';
-            const hopBadge = nd.arrowHop
-              ? `<span class="px-1 py-0.2 rounded bg-[#2e2147] border border-[#a371f7] text-[#d2a8ff] font-sans text-[10px] font-semibold">🏃跳!</span>`
-              : `<span class="text-[10px]">next</span>`;
-            heapItemsHtml +=
-              `<div class="flex flex-col items-center justify-center px-0.5 text-xs font-mono ${hopCls}">` +
-                `${hopBadge}` +
-                `<span class="text-xs font-bold">─▶</span>` +
-              `</div>`;
+            heapItemsHtml += svgArrow(
+              nd.arrowHop ? '#d2a8ff' : '#8b949e',
+              nd.arrowHop ? '🏃跳!' : 'next',
+              !!nd.arrowHop
+            );
           }
         });
 
@@ -1018,32 +1244,28 @@
             ? 'border-2 border-[#3fb950] bg-[#12261e] text-[#7ee787] mem-card-active'
             : 'border border-dashed border-[#484f58] bg-[#161b22] text-[#8b949e]';
           heapItemsHtml +=
-            `<div class="px-3 py-3 rounded-xl ${nullCls} font-mono text-xs flex flex-col items-center justify-center">` +
+            `<div class="px-2.5 py-2.5 rounded-xl ${nullCls} font-mono text-xs flex flex-col items-center justify-center">` +
               `<span class="font-bold">🛑 NULL</span>` +
-              `<span class="font-sans text-[10.5px]">${frame.cursorAtNull ? '🎯刹停退出!' : '终点牌'}</span>` +
+              `<span class="font-sans text-[10px]">${frame.cursorAtNull ? '🎯刹停退出!' : '终点'}</span>` +
             `</div>`;
         }
       }
 
       if (lk.length > 0) {
-        heapItemsHtml +=
-          `<div class="px-1.5 flex flex-col items-center justify-center text-xs text-[#ff7b72] font-semibold">` +
-            `<span>✂️断联</span>` +
-          `</div>`;
+        heapItemsHtml += `<span class="px-1 text-xs text-[#ff7b72] font-semibold">✂️断联</span>`;
         lk.forEach(orphan => { heapItemsHtml += renderHeapCabinetCard(orphan, false); });
       }
 
       const heapZoneBox =
-        `<div class="rounded-xl border border-[#30363d] bg-[#0d1117] p-2.5 space-y-2">` +
+        `<div class="rounded-xl border border-[#30363d] bg-[#0d1117] p-2 space-y-1.5">` +
           `<div class="flex flex-wrap items-center justify-between gap-1 text-xs">` +
             `<span class="font-semibold text-[#7ee787]">🏗️ 3. 堆内存区 Heap（独立 24B 储物柜链条 · 从左到右即车头到车尾）</span>` +
-            `<span class="text-[11px] text-[#8b949e]">struct 图纸占 0B，每次 calloc 新造一柜</span>` +
+            `<span class="text-[10.5px] text-[#8b949e]">struct 图纸占 0B，每次 calloc 新造一柜</span>` +
           `</div>` +
-          `<div class="flex flex-wrap items-center gap-1.5 py-1">${heapItemsHtml}</div>` +
+          `<div class="flex flex-wrap items-center gap-1.5 py-0.5">${heapItemsHtml}</div>` +
         `</div>`;
 
-      // 本拍解说紧贴左栏底部（看动图的同时一眼扫到解说，无需滚轮）
-      let bannerStyle = 'border-[#388bfd] bg-[#13233a]/70';
+      let bannerStyle = 'border-[#388bfd] bg-[#13233a]/75';
       let tagStyle    = 'bg-[#1f6feb] text-white';
       if (frame.tone === 'key1') { bannerStyle = 'border-[#3fb950] bg-[#12261e]/85'; tagStyle = 'bg-[#238636] text-white'; }
       else if (frame.tone === 'key2') { bannerStyle = 'border-[#d29922] bg-[#2b2111]/85'; tagStyle = 'bg-[#9e6a03] text-white'; }
@@ -1051,32 +1273,45 @@
       else if (frame.tone === 'danger') { bannerStyle = 'border-[#f85149] bg-[#2d1519]/90'; tagStyle = 'bg-[#da3633] text-white'; }
 
       const narrationBox =
-        `<div class="p-2.5 rounded-xl border-l-4 ${bannerStyle} space-y-1">` +
-          `<div class="flex flex-wrap items-center justify-between gap-1.5">` +
+        `<div class="p-2 rounded-xl border-l-4 ${bannerStyle} space-y-1">` +
+          `<div class="flex flex-wrap items-center justify-between gap-1">` +
             `<div class="flex flex-wrap items-center gap-1.5">` +
               `<span class="px-2 py-0.5 rounded text-[11px] font-semibold ${tagStyle}">第 ${safeIdx + 1}/${act.frames.length} 拍 · ${esc(frame.tag)}</span>` +
               `<span class="text-xs font-bold text-[#e6edf3]">${esc(frame.headline)}</span>` +
             `</div>` +
             `${frame.vsJumpLine ? vsBtn(frame.vsJumpLine, 'L' + frame.vsJumpLine) : ''}` +
           `</div>` +
-          `<p class="text-xs text-[#c9d1d9] leading-relaxed">${esc(frame.detail)}</p>` +
+          `<p class="text-xs text-[#c9d1d9] leading-snug">${esc(frame.detail)}</p>` +
           `${renderForClauseBar(frame.forClause)}` +
         `</div>`;
 
-      const leftVisualDiagramCol =
-        `<div class="md:col-span-7 flex flex-col gap-2 min-w-0">` +
-          `${topZonesRow}` +
-          `${heapZoneBox}` +
-          `${narrationBox}` +
-        `</div>`;
+      // 根据当前中间真实净宽，决定走「左右可拖拽并排」还是「极窄窗上下钉死双舱同屏」
+      let splitStageBody = '';
+      if (!stacked) {
+        splitStageBody =
+          `<div id="anim-split-wrap" style="max-height: ${stageAvailH}px;" class="p-2.5 flex flex-row items-stretch min-h-0 overflow-hidden">` +
+            `<div id="anim-left-pane" style="width: ${stageSplitPct}%;" class="shrink-0 min-w-0 overflow-y-auto pr-1">` +
+              `<div style="zoom: ${cZoom};" class="flex flex-col gap-2">${topZonesRow}${heapZoneBox}${narrationBox}</div>` +
+            `</div>` +
+            `<div onmousedown="startStageSplitDrag(event, 'col')" title="左右拖动自由调节「左动图 : 右代码」宽度比例" class="stage-col-resizer mx-1"></div>` +
+            `${rightControlAndCodePane}` +
+          `</div>`;
+      } else {
+        // 极窄小浮窗 / 竖屏设备：上下双舱钉死在当前视口高度内，看图与点下一拍看代码依然 100% 同屏！
+        splitStageBody =
+          `<div id="anim-split-wrap" style="height: ${stageAvailH}px;" class="p-2 flex flex-col min-h-0 overflow-hidden">` +
+            `<div id="anim-left-pane" style="height: ${stageVertPct}%;" class="shrink-0 min-h-0 overflow-y-auto pb-1">` +
+              `<div style="zoom: ${cZoom};" class="flex flex-col gap-1.5">${topZonesRow}${heapZoneBox}${narrationBox}</div>` +
+            `</div>` +
+            `<div onmousedown="startStageSplitDrag(event, 'row')" title="上下拖动调节「上动图 : 下代码」高度比例" class="stage-row-resizer my-0.5"></div>` +
+            `${rightControlAndCodePane}` +
+          `</div>`;
+      }
 
       const fullHtml =
-        `<div id="anim-stage-box" class="rounded-xl border-2 border-[var(--primary)] bg-[var(--card)] overflow-hidden shadow-md">` +
+        `<div id="anim-stage-box" class="rounded-xl border-2 border-[var(--primary)] bg-[var(--card)] overflow-hidden shadow-md flex flex-col">` +
           `${headerBar}` +
-          `<div class="p-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-start">` +
-            `${leftVisualDiagramCol}` +
-            `${rightControlAndCodeCol}` +
-          `</div>` +
+          `${splitStageBody}` +
         `</div>`;
 
       return { html: fullHtml, activeExecSet: execSet };
@@ -1125,7 +1360,7 @@
           : '';
 
         return preBlock +
-          `<div class="vsc-row ${child ? 'is-call-row' : ''} ${isExecHere ? 'is-exec-row' : ''} px-3.5 py-0.5 flex items-baseline gap-3 leading-[1.78]">` +
+          `<div class="vsc-row ${child ? 'is-call-row' : ''} ${isExecHere ? 'is-exec-row' : ''} px-3.5 py-0.5 flex items-baseline gap-3 leading-[1.76]">` +
             `<a href="${activeBase()}:${r.line}:1" title="点击在 VS Code 跳转到第 ${r.line} 行" class="w-9 shrink-0 text-right ${isExecHere ? 'text-[#ffa657] font-bold' : 'text-[#858585]'} hover:text-[#58a6ff] no-underline select-none text-xs">${r.line}</a>` +
             `<div class="flex-1 min-w-0 whitespace-pre-wrap break-words">` +
               `<span>${highlightC(r.code)}</span>${execBadge}${tailCmt}${drillPill}${askPill}` +
@@ -1136,17 +1371,17 @@
       let inlineFooterLeft = '';
       if (nextChild) {
         inlineFooterLeft =
-          `<button onclick="selectNode('${nextChild.id}')" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95">` +
+          `<button onclick="selectNode('${nextChild.id}')" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95 cursor-pointer">` +
             `⏬ 顺着代码钻进子函数：${esc(nextChild.fn)} (L${nextChild.defLine}) →` +
           `</button>`;
       } else if (parentNode) {
         const retLn = cur.returnNextLine || cur.callerLine;
         inlineFooterLeft =
           `<div class="flex flex-wrap items-center gap-2">` +
-            `<button onclick="popStackToParent(true)" class="px-3 py-1.5 rounded-lg bg-[var(--success)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95">` +
+            `<button onclick="popStackToParent(true)" class="px-3 py-1.5 rounded-lg bg-[var(--success)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95 cursor-pointer">` +
               `✓ 看懂了！打勾并弹回 ${esc(parentNode.fn)} (跳 VS Code L${retLn})` +
             `</button>` +
-            `<button onclick="popStackToParent(false)" class="px-2.5 py-1.5 rounded-lg bg-[#2d2d30] hover:bg-[#3e3e42] text-[#cccccc] border border-[#454545] text-xs">` +
+            `<button onclick="popStackToParent(false)" class="px-2.5 py-1.5 rounded-lg bg-[#2d2d30] hover:bg-[#3e3e42] text-[#cccccc] border border-[#454545] text-xs cursor-pointer">` +
               `仅网页弹回 ${esc(parentNode.fn)} (Backspace)` +
             `</button>` +
           `</div>`;
@@ -1158,8 +1393,8 @@
         `<div class="px-3.5 py-2.5 bg-[#252526] border-t border-[#333333] flex flex-wrap items-center justify-between gap-2">` +
           `${inlineFooterLeft}` +
           `<div class="flex items-center gap-1.5 text-xs">` +
-            `<button onclick="stepDfs(-1)" ${!prevDfs ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-[#2d2d30] hover:bg-[#3e3e42] text-[#cccccc] border border-[#454545] disabled:opacity-40">← 上一帧</button>` +
-            `<button onclick="stepDfs(1)" ${!nextDfs ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-[#2d2d30] hover:bg-[#3e3e42] text-[#cccccc] border border-[#454545] disabled:opacity-40">下一帧 →</button>` +
+            `<button onclick="stepDfs(-1)" ${!prevDfs ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-[#2d2d30] hover:bg-[#3e3e42] text-[#cccccc] border border-[#454545] disabled:opacity-40 cursor-pointer">← 上一帧</button>` +
+            `<button onclick="stepDfs(1)" ${!nextDfs ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-[#2d2d30] hover:bg-[#3e3e42] text-[#cccccc] border border-[#454545] disabled:opacity-40 cursor-pointer">下一帧 →</button>` +
           `</div>` +
         `</div>`;
 
@@ -1176,20 +1411,20 @@
         : '';
 
       const blindBtnCls = blindMode
-        ? 'px-2.5 py-0.5 rounded bg-[#3b2e12] border border-[#d29922] text-[#ffa657] font-semibold'
-        : 'px-2.5 py-0.5 rounded bg-[#333337] hover:bg-[#44444a] text-[#cccccc] border border-[#454545]';
+        ? 'px-2.5 py-0.5 rounded bg-[#3b2e12] border border-[#d29922] text-[#ffa657] font-semibold cursor-pointer'
+        : 'px-2.5 py-0.5 rounded bg-[#333337] hover:bg-[#44444a] text-[#cccccc] border border-[#454545] cursor-pointer';
 
       const topContractCard = (cur.animId && animOpen)
         ? ''
-        : `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5">` +
+        : `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-1.5">` +
             `<div class="flex flex-wrap items-center justify-between gap-2">` +
               `<div class="flex flex-wrap items-center gap-2">` +
                 `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">${cur.role === 'leaf' ? '🍃 最底层叶子函数' : (cur.role === 'entry' ? '🚀 顶层总入口' : '🌿 中间调用帧')} · Depth ${cur.depth}</span>` +
                 `<span class="text-xs font-mono text-[var(--muted-foreground)]">L${cur.defLine}–L${cur.endLine} (0 省略全行呈现)</span>` +
-                `${cur.animId ? `<button onclick="toggleAnimPanel()" class="px-2 py-0.5 rounded text-xs font-medium bg-[#1f476b] text-white cursor-pointer">🎬 展开左图右码沙盘 (M)</button>` : ''}` +
+                `${cur.animId ? `<button onclick="toggleAnimPanel()" class="px-2 py-0.5 rounded text-xs font-medium bg-[#1f476b] text-white cursor-pointer">🎬 展开动态内存沙盘 (M)</button>` : ''}` +
               `</div>` +
               `<div class="flex flex-wrap items-center gap-1.5">` +
-                `<button onclick="copyAnnotatedFunction()" class="px-2.5 py-1 rounded bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--foreground)]">📋 复制带注释函数</button>` +
+                `<button onclick="copyAnnotatedFunction()" class="px-2.5 py-1 rounded bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] text-xs text-[var(--foreground)] cursor-pointer">📋 复制带注释函数</button>` +
                 `${vsBtn(cur.defLine, '在 VS Code 打开 L' + cur.defLine)}` +
               `</div>` +
             `</div>` +
@@ -1207,16 +1442,16 @@
               `<span class="text-[#858585] hidden md:inline">· 悬停任意行可点「💬 问这行」</span>` +
             `</div>` +
             `<div class="flex flex-wrap items-center gap-1.5">` +
-              `<button onclick="quoteSelectionToAsk()" title="框选任意代码或注释后点此（或按 Q），自动带函数名与行号复制，粘进下方「随意提问」即可！" class="px-2.5 py-0.5 rounded bg-[#1f476b] hover:bg-[#285a87] text-white border border-[#3875ab] font-medium">` +
-                `💬 引用所选去提问 (Q)` +
+              `<button onclick="quoteSelectionToAsk()" title="框选任意代码或注释后点此（或按 Q），自动带函数名与行号复制，粘进下方「随意提问」即可！" class="px-2.5 py-0.5 rounded bg-[#1f476b] hover:bg-[#285a87] text-white border border-[#3875ab] font-medium cursor-pointer">` +
+                `💬 引用所选提问 (Q)` +
               `</button>` +
               `<button onclick="toggleBlindMode()" title="模糊遮住所有行尾白话注释（鼠标指到哪行才临时显现），自测是否真看懂了纯 C 代码！(快捷键 B)" class="${blindBtnCls}">` +
-                `${blindMode ? '👁️ 盲测中 (悬停显字)' : '👁️ 遮住注释自测 (B)'}` +
+                `${blindMode ? '👁️ 盲测中' : '👁️ 盲测 (B)'}` +
               `</button>` +
               `<div class="flex items-center rounded bg-[#333337] border border-[#454545] px-1">` +
-                `<button onclick="changeFontSize(-1)" title="调小代码字号 (-)" class="px-1.5 py-0.5 hover:text-white">A-</button>` +
+                `<button onclick="changeFontSize(-1)" title="调小代码字号 (-)" class="px-1.5 py-0.5 hover:text-white cursor-pointer">A-</button>` +
                 `<span class="px-1 text-[11px] font-mono text-[#9da5b4]">${fSize}px</span>` +
-                `<button onclick="changeFontSize(1)" title="放大代码字号 (+)" class="px-1.5 py-0.5 hover:text-white">A+</button>` +
+                `<button onclick="changeFontSize(1)" title="放大代码字号 (+)" class="px-1.5 py-0.5 hover:text-white cursor-pointer">A+</button>` +
               `</div>` +
             `</div>` +
           `</div>` +
@@ -1229,24 +1464,35 @@
 
     function renderAll(scrollTree = true) {
       if (!currentId || !NODE_MAP[currentId]) return;
-      applyPaneLayout();
+      measureAndAdaptViewport(false);
 
       const cur = NODE_MAP[currentId];
       const chain = []; let p = cur;
       while (p) { chain.unshift(p); p = p.parent ? NODE_MAP[p.parent] : null; }
       const ancSet = new Set(chain.map(x => x.id));
 
-      document.getElementById('btn-path-src').textContent = useSnapshotPath ? '📂 跳转源：仓库快照' : '💻 跳转源：WSL 原工程';
+      document.getElementById('btn-path-src').textContent = useSnapshotPath ? '📂 仓库快照' : '💻 WSL 原工程';
       const ab = document.getElementById('btn-auto-jump');
-      ab.textContent = autoJumpVSCode ? '🔗 自动跳 VS Code：开' : '🔗 自动跳 VS Code：关';
+      ab.textContent = autoJumpVSCode ? '🔗 自动跳：开' : '🔗 自动跳：关';
       ab.className = autoJumpVSCode
-        ? 'px-2 py-1 rounded-md border border-[var(--primary)] bg-[var(--secondary)] text-[var(--primary)] font-medium'
-        : 'px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)]';
+        ? 'hide-in-compact px-2 py-0.5 rounded-md border border-[var(--primary)] bg-[var(--secondary)] text-[var(--primary)] font-medium cursor-pointer'
+        : 'hide-in-compact px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer';
 
-      document.getElementById('stack-breadcrumb').innerHTML = chain.map((n, i) => {
-        const last = i === chain.length - 1, nxt = !last ? chain[i + 1] : null;
-        if (last) return `<span class="px-2.5 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-semibold">🎯 ${esc(n.fn)} [L${n.defLine}]</span>`;
-        return `<button onclick="selectNode('${n.id}', ${nxt ? nxt.callerLine : n.defLine})" class="px-2 py-0.5 rounded-md bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] font-mono text-[var(--foreground)]">${esc(n.fn)}${nxt && nxt.callerLine ? ' @L' + nxt.callerLine : ''}</button><span class="text-[var(--muted-foreground)]">➔</span>`;
+      // 窄窗口下智能折叠过长的中间祖先面包屑，始终保留「总入口 ➔ ... ➔ 父节点 ➔ 🎯当前节点」
+      let displayChain = chain;
+      let collapsedMid = false;
+      if (winW < 860 && chain.length > 3) {
+        displayChain = [chain[0], chain[chain.length - 2], chain[chain.length - 1]];
+        collapsedMid = true;
+      }
+
+      document.getElementById('stack-breadcrumb').innerHTML = displayChain.map((n, i) => {
+        const isLast = i === displayChain.length - 1;
+        const origIdx = chain.indexOf(n);
+        const nxt = origIdx >= 0 && origIdx < chain.length - 1 ? chain[origIdx + 1] : null;
+        const ellipsis = (collapsedMid && i === 0) ? `<span class="text-[var(--muted-foreground)] px-0.5">➔ …</span>` : '';
+        if (isLast) return `<span class="px-2 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-semibold">🎯 ${esc(n.fn)} [L${n.defLine}]</span>`;
+        return `<button onclick="selectNode('${n.id}', ${nxt ? nxt.callerLine : n.defLine})" class="px-2 py-0.5 rounded-md bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] font-mono text-[var(--foreground)] cursor-pointer">${esc(n.fn)}${nxt && nxt.callerLine ? ' @L' + nxt.callerLine : ''}</button>${ellipsis}<span class="text-[var(--muted-foreground)]">➔</span>`;
       }).join('');
 
       document.getElementById('tree-root').innerHTML = NODES.map(n => {
@@ -1255,16 +1501,16 @@
         const icon = n.role === 'entry' ? '🚀' : (n.role === 'leaf' ? '🍃' : '🌿');
         const animBadge = n.animId ? `<span title="内嵌动态内存沙盘" class="text-[11px] shrink-0">🎬</span>` : '';
         const chk = dn
-          ? `<button onclick="toggleDone('${n.id}', event)" class="w-4 h-4 rounded bg-[var(--success)] text-[var(--primary-foreground)] flex items-center justify-center font-bold shrink-0">✓</button>`
-          : `<button onclick="toggleDone('${n.id}', event)" class="w-4 h-4 rounded border border-[var(--border)] hover:border-[var(--primary)] shrink-0"></button>`;
-        return `<div id="tnode-${n.id}" onclick="selectNode('${n.id}')" style="padding-left:${8 + n.depth * 13}px" class="tree-item ${cls} pr-2 py-1.5 cursor-pointer flex items-center justify-between gap-1">` +
+          ? `<button onclick="toggleDone('${n.id}', event)" class="w-4 h-4 rounded bg-[var(--success)] text-[var(--primary-foreground)] flex items-center justify-center font-bold shrink-0 cursor-pointer">✓</button>`
+          : `<button onclick="toggleDone('${n.id}', event)" class="w-4 h-4 rounded border border-[var(--border)] hover:border-[var(--primary)] shrink-0 cursor-pointer"></button>`;
+        return `<div id="tnode-${n.id}" onclick="selectNode('${n.id}')" style="padding-left:${8 + n.depth * 12}px" class="tree-item ${cls} pr-2 py-1.5 cursor-pointer flex items-center justify-between gap-1">` +
           `<div class="flex items-center gap-1.5 min-w-0">${chk}<span>${icon}</span><span class="font-mono truncate ${act ? 'text-[var(--primary)] font-semibold' : (dn ? 'text-[var(--muted-foreground)]' : '')}" title="${esc(n.fn)}">${esc(n.fn)}</span>${animBadge}</div>` +
           `<span class="font-mono text-[11px] text-[var(--muted-foreground)] shrink-0">L${n.defLine}</span>` +
         `</div>`;
       }).join('');
 
       const pct = Math.round((doneSet.size / NODES.length) * 100);
-      document.getElementById('progress-badge').textContent = `已吃透 ${doneSet.size} / ${NODES.length} (${pct}%)`;
+      document.getElementById('progress-badge').textContent = `${doneSet.size}/${NODES.length} (${pct}%)`;
       if (scrollTree && leftOpen) {
         scrollInside(document.getElementById('tree-scroll'), document.getElementById('tnode-' + currentId));
       }
@@ -1282,7 +1528,7 @@
         actionCard =
           `<div class="p-3 rounded-xl bg-[var(--secondary)] border border-[var(--primary)] space-y-2">` +
             `<div class="text-xs font-semibold text-[var(--primary)]">⏬ 函数内包含未钻入的子调用：</div>` +
-            `<button onclick="selectNode('${nextUnvisitedChild.id}')" class="w-full py-2 px-3 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95">` +
+            `<button onclick="selectNode('${nextUnvisitedChild.id}')" class="w-full py-2 px-3 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95 cursor-pointer">` +
               `压栈钻进 ${esc(nextUnvisitedChild.fn)} (L${nextUnvisitedChild.defLine}) →` +
             `</button>` +
           `</div>`;
@@ -1292,10 +1538,10 @@
           `<div class="p-3 rounded-xl bg-[var(--secondary)] border border-[var(--chart-2)] space-y-2.5">` +
             `<div class="text-xs font-semibold text-[var(--chart-2)]">🍃 本函数已到底（或子调用已看完）</div>` +
             `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${fmt(cur.returnHint)}</p>` +
-            `<button onclick="popStackToParent(true)" class="w-full py-2 px-3 rounded-lg bg-[var(--success)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95">` +
+            `<button onclick="popStackToParent(true)" class="w-full py-2 px-3 rounded-lg bg-[var(--success)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95 cursor-pointer">` +
               `✓ 看懂了！打勾并弹回 ${esc(parentNode.fn)} (跳 L${retLn})` +
             `</button>` +
-            `<button onclick="popStackToParent(false)" class="w-full py-1.5 px-3 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-xs">` +
+            `<button onclick="popStackToParent(false)" class="w-full py-1.5 px-3 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-xs cursor-pointer">` +
               `仅在网页弹回 ${esc(parentNode.fn)}` +
             `</button>` +
           `</div>`;
@@ -1303,8 +1549,8 @@
 
       const animQuickBox = cur.animId
         ? `<div class="p-3 rounded-xl bg-[var(--secondary)] border border-[var(--primary)] space-y-1.5 text-xs">` +
-            `<div class="font-semibold text-[var(--primary)]">🎬 本栈帧支持动态内存沙盘</div>` +
-            `<p class="text-[var(--muted-foreground)] leading-relaxed">按 <kbd class="px-1 rounded bg-[var(--card)] border border-[var(--border)] font-mono">,</kbd> / <kbd class="px-1 rounded bg-[var(--card)] border border-[var(--border)] font-mono">.</kbd> 可前后逐拍推演指针换手，按 <kbd class="px-1 rounded bg-[var(--card)] border border-[var(--border)] font-mono">Z</kbd> 全屏平铺堆内存链条。</p>` +
+            `<div class="font-semibold text-[var(--primary)]">🎬 动态内存沙盘操控提示</div>` +
+            `<p class="text-[var(--muted-foreground)] leading-relaxed">拖动动图与代码之间的竖线可自由调节比例；按 <kbd class="px-1 rounded bg-[var(--card)] border border-[var(--border)] font-mono">,</kbd> / <kbd class="px-1 rounded bg-[var(--card)] border border-[var(--border)] font-mono">.</kbd> 单步前后拍。</p>` +
           `</div>`
         : '';
 
@@ -1328,8 +1574,8 @@
       document.getElementById('right-guide').innerHTML =
         `${actionCard}` +
         `<div class="flex items-center gap-1.5 text-xs">` +
-          `<button onclick="stepDfs(-1)" ${!prevDfs ? 'disabled' : ''} class="flex-1 py-1.5 px-2 rounded-lg bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-40 truncate">← 上一帧</button>` +
-          `<button onclick="stepDfs(1)" ${!nextDfs ? 'disabled' : ''} class="flex-1 py-1.5 px-2 rounded-lg bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-40 truncate">下一帧 →</button>` +
+          `<button onclick="stepDfs(-1)" ${!prevDfs ? 'disabled' : ''} class="flex-1 py-1.5 px-2 rounded-lg bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-40 truncate cursor-pointer">← 上一帧</button>` +
+          `<button onclick="stepDfs(1)" ${!nextDfs ? 'disabled' : ''} class="flex-1 py-1.5 px-2 rounded-lg bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-40 truncate cursor-pointer">下一帧 →</button>` +
         `</div>` +
         `${animQuickBox}` +
         `${callerBox}` +
@@ -1338,9 +1584,40 @@
       document.getElementById('right-aside').scrollTo({ top: 0, behavior: 'auto' });
     }
 
+    // 实时监听外接屏幕切换、半屏贴边与任意拖拽缩放
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      let rAF = null;
+      window.addEventListener('resize', () => {
+        if (rAF) return;
+        rAF = setTimeout(() => {
+          rAF = null;
+          const prevStacked = isStageStackedMode();
+          measureAndAdaptViewport(true);
+          if (prevStacked !== isStageStackedMode() || getActiveAnimModule(NODE_MAP[currentId])) {
+            renderCenterOnly();
+          }
+        }, 60);
+      });
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const cEl = document.getElementById('center-scroll');
+      if (cEl) {
+        const ro = new ResizeObserver(() => {
+          const prevStacked = isStageStackedMode();
+          const newW = cEl.clientWidth;
+          if (newW > 0 && Math.abs(newW - centerAvailW) > 12) {
+            centerAvailW = newW;
+            if (prevStacked !== isStageStackedMode()) renderCenterOnly();
+          }
+        });
+        ro.observe(cEl);
+      }
+    }
+
     initResizers();
     renderAll(false);
   </script>
-  <!-- V5_ANIM_STAGE_READY -->
+  <!-- V5_MULTI_SCREEN_ADAPTIVE_READY -->
 </body>
 </html>

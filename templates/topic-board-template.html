@@ -22,34 +22,82 @@
       }
     })();
   </script>
+  <style>
+    html { font-size: clamp(13px, 0.22vw + 12.2px, 15.5px); }
+    #topic-stage-wrap {
+      container-type: inline-size;
+      container-name: topicboard;
+    }
+    .topic-grid {
+      display: grid;
+      gap: clamp(10px, 1vw, 16px);
+      grid-template-columns: 1fr;
+    }
+    .narrow-subtabs { display: flex; }
+
+    /* 中等半屏窗口 (640px ~ 1039px，如跟 VS Code 左右半屏并排)：上二下一双排均衡网格 */
+    @container topicboard (min-width: 640px) {
+      .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .topic-col-3 { grid-column: 1 / -1; }
+      .narrow-subtabs { display: none; }
+      .topic-col-hidden { display: flex !important; }
+    }
+
+    /* 宽屏与外接 2K/4K 大屏 (>= 1040px)：三列一屏 100% 满宽平铺 */
+    @container topicboard (min-width: 1040px) {
+      .topic-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .topic-col-3 { grid-column: auto; }
+    }
+
+    @container topicboard (max-width: 639px) {
+      .topic-col-hidden { display: none !important; }
+    }
+
+    body.compact-chrome #topic-header {
+      padding-top: 6px;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+    }
+    body.compact-chrome .hide-in-compact { display: none !important; }
+  </style>
 </head>
-<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 md:p-4 pb-24">
-  <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 mb-3.5 space-y-2">
+<body style="padding: clamp(8px, 1vw, 18px); padding-bottom: 104px;" class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0">
+  <header id="topic-header" class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3.5 py-2 mb-3 space-y-1.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-3)] border border-[var(--border)]">单点硬骨头 · 三列一屏透视板</span>
-        <h1 id="topic-title" class="text-sm md:text-base font-semibold"></h1>
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <span class="hide-in-compact px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-3)] border border-[var(--border)]">单点硬骨头 · 全尺寸自适应透视板</span>
+        <h1 id="topic-title" class="text-sm md:text-base font-semibold truncate"></h1>
       </div>
-      <div class="flex items-center gap-2 text-xs">
-        <span class="text-[var(--muted-foreground)] hidden sm:inline">键盘 ← → 切步</span>
-        <button onclick="go(idx - 1)" id="b-prev" class="px-2.5 py-1 rounded bg-[var(--secondary)] border border-[var(--border)] disabled:opacity-40">← 上一页</button>
-        <button onclick="go(idx + 1)" id="b-next" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40">下一页 →</button>
+      <div class="flex items-center gap-1.5 text-xs">
+        <span class="hide-in-compact text-[var(--muted-foreground)] hidden sm:inline">键盘 ← → 切步</span>
+        <button onclick="go(idx - 1)" id="b-prev" class="px-2.5 py-1 rounded bg-[var(--secondary)] border border-[var(--border)] disabled:opacity-40 cursor-pointer">← 上一页</button>
+        <button onclick="go(idx + 1)" id="b-next" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40 cursor-pointer">下一页 →</button>
       </div>
     </div>
     <nav id="tabs-bar" class="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs"></nav>
   </header>
 
-  <main id="grid-3col" class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch"></main>
+  <div id="topic-stage-wrap" class="w-full space-y-2.5">
+    <!-- 极窄浮窗 (<640px) 自动浮现的单屏分舱切换条，拒绝无休止上下滚轮 -->
+    <div id="narrow-col-bar" class="narrow-subtabs items-center gap-1 bg-[var(--card)] border border-[var(--border)] rounded-lg p-1 text-xs">
+      <button onclick="setNarrowCol(1)" id="nc-1" class="flex-1 py-1 rounded font-medium cursor-pointer">① 原理脉络</button>
+      <button onclick="setNarrowCol(2)" id="nc-2" class="flex-1 py-1 rounded font-medium cursor-pointer">② 题眼代码</button>
+      <button onclick="setNarrowCol(3)" id="nc-3" class="flex-1 py-1 rounded font-medium cursor-pointer">③ 交互沙盘</button>
+      <button onclick="setNarrowCol(0)" id="nc-0" class="px-2 py-1 rounded font-medium cursor-pointer">全展</button>
+    </div>
+
+    <main id="grid-3col" class="topic-grid items-stretch"></main>
+  </div>
 
   <script>
     const TOPIC = {
       title: '示例专题标题',
-      vscodeBase: '', // 可选关联源码 URI
+      vscodeBase: '',
       slides: [
         {
           tab: '1. 核心矛盾与内存结构',
-          col1Title: '为什么存在这个机制？',
-          col1Body: '直击底层设计原因与对抗场景。',
+          col1Title: '底层机制的设计出发点',
+          col1Body: '直击底层设计原因与工程场景。',
           col1List: ['关键前置条件 A', '关键前置条件 B'],
           col2Items: [
             { title: '核心表达式 / 伪代码特征', line: null, code: 'counter = (serial + 2U) & 0x00ffffffU;', desc: '人话拆解每一位的物理含义。' }
@@ -60,21 +108,56 @@
     };
 
     let idx = 0;
+    let narrowCol = 0; // 0=全部展示, 1/2/3=窄窗单舱聚焦
+    if (typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 640) narrowCol = 1;
+
     function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+    function adaptTopicHeight() {
+      const h = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 760;
+      const w = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+      if (document.body && document.body.classList) {
+        document.body.classList.toggle('compact-chrome', h < 650 || w < 720);
+      }
+    }
+
+    function setNarrowCol(c) {
+      narrowCol = c;
+      go(idx);
+    }
+
     function go(n) {
+      adaptTopicHeight();
       idx = Math.max(0, Math.min(TOPIC.slides.length - 1, n));
       document.getElementById('topic-title').textContent = TOPIC.title;
       document.getElementById('b-prev').disabled = idx === 0;
       document.getElementById('b-next').disabled = idx === TOPIC.slides.length - 1;
       document.getElementById('tabs-bar').innerHTML = TOPIC.slides.map((s, i) =>
-        `<button onclick="go(${i})" class="${i === idx ? 'px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'px-2.5 py-1 rounded bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]'} shrink-0">${esc(s.tab)}</button>`
+        `<button onclick="go(${i})" class="${i === idx ? 'px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'px-2.5 py-1 rounded bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]'} shrink-0 cursor-pointer">${esc(s.tab)}</button>`
       ).join('');
 
+      [0, 1, 2, 3].forEach(c => {
+        const b = document.getElementById('nc-' + c);
+        if (b) {
+          b.className = (c === narrowCol)
+            ? (c === 0 ? 'px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer' : 'flex-1 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer')
+            : (c === 0 ? 'px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer' : 'flex-1 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer');
+        }
+      });
+
       const sl = TOPIC.slides[idx];
+      const hide1 = (narrowCol !== 0 && narrowCol !== 1) ? 'topic-col-hidden' : '';
+      const hide2 = (narrowCol !== 0 && narrowCol !== 2) ? 'topic-col-hidden' : '';
+      const hide3 = (narrowCol !== 0 && narrowCol !== 3) ? 'topic-col-hidden' : '';
+
       document.getElementById('grid-3col').innerHTML =
-        `<section class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5"><span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)]">🧭 原理动机 &amp; 脉络</span><h2 class="text-sm md:text-base font-semibold">${esc(sl.col1Title)}</h2><p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(sl.col1Body)}</p><div class="space-y-1.5 pt-1">${sl.col1List.map(x => `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)] text-xs">${esc(x)}</div>`).join('')}</div></section>` +
-        `<section class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5"><span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-4)]">🔑 题眼拆解 &amp; 逆向特征</span>${sl.col2Items.map(it => `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1.5"><div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold">${esc(it.title)}</span>${it.line && TOPIC.vscodeBase ? `<a href="${TOPIC.vscodeBase}:${it.line}:1" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-xs text-[var(--primary)] no-underline">📍 L${it.line} ↗</a>` : ''}</div><div class="p-2 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-xs text-[var(--chart-4)] overflow-x-auto">${esc(it.code)}</div><p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(it.desc)}</p></div>`).join('')}</section>` +
-        `<section class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5"><span class="px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">🔬 空间结构 &amp; 交互推演</span>${sl.col3Html}</section>`;
+        `<section class="topic-col-1 ${hide1} flex flex-col bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5"><span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)]">🧭 原理动机 &amp; 脉络</span><h2 class="text-sm md:text-base font-semibold">${esc(sl.col1Title)}</h2><p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(sl.col1Body)}</p><div class="space-y-1.5 pt-1">${sl.col1List.map(x => `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)] text-xs">${esc(x)}</div>`).join('')}</div></section>` +
+        `<section class="topic-col-2 ${hide2} flex flex-col bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5"><span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-4)]">🔑 题眼拆解 &amp; 逆向特征</span>${sl.col2Items.map(it => `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1.5"><div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold">${esc(it.title)}</span>${it.line && TOPIC.vscodeBase ? `<a href="${TOPIC.vscodeBase}:${it.line}:1" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-xs text-[var(--primary)] no-underline">📍 L${it.line} ↗</a>` : ''}</div><div class="p-2 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-xs text-[var(--chart-4)] overflow-x-auto">${esc(it.code)}</div><p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(it.desc)}</p></div>`).join('')}</section>` +
+        `<section class="topic-col-3 ${hide3} flex flex-col bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5"><span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">🔬 空间结构 &amp; 交互推演</span>${sl.col3Html}</section>`;
+    }
+
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', adaptTopicHeight);
     }
     document.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
