@@ -6,3 +6,4 @@
 
 - [Android 核心系统路径（`/dev/__properties__`、`/proc/self/*`）、属性前缀与 C 字符串 `\0`](./android-key-paths-and-properties.md) — `🌱 学习中`（2026-12-27）
 - [Bionic 属性 32 位 `serial` 序列锁与原子内存序（`RELAXED` vs `RELEASE`）](./bionic-prop-serial-seqlock-and-atomics.md) — `🌱 学习中`（2026-12-27）
+- [KPM（KernelPatch Module）内核态动态改机插件原理与边界](./kpm-kernelpatch-module.md) — `🌱 学习中`（2026-12-28）

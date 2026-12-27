@@ -45,6 +45,7 @@
 | Bionic `/dev/__properties__` 内存布局与 `serial` 序列锁 | `🌱 学习中` | Hydra Layer 0 `resetprop_patch_property`（当前读至 L452） | [bionic-prop-serial-seqlock-and-atomics.md](../04-device-mod-aosp/bionic-prop-serial-seqlock-and-atomics.md) · 第 5 步沙盘 | 2026-12-27 |
 | 系统属性双通道拦截（`__system_property_get` + `read_callback`） | `🌱 学习中` | Hydra H1 + H1b 封堵 Android 8+ 新版属性读取穿透 | 关联项目：`projects/hydra-elf-loader/` | 2026-12-24 |
 | Android 核心系统路径（`/dev/__properties__`、`/proc/self/*`）、属性前缀与 C 字符串 `\0` | `🌱 学习中` | Hydra Loader 全局路径依赖与 `ro.`/`persist.` 属性读写规则 | [android-key-paths-and-properties.md](../04-device-mod-aosp/android-key-paths-and-properties.md) | 2026-12-27 |
+| KPM（KernelPatch Module）内核态动态挂钩与用户态 Hook 边界 | `🌱 学习中` | APatch/KernelPatch `.kpm` 拦截 `svc #0` 直调，与 ShadowHook/AOSP 互补 | [kpm-kernelpatch-module.md](../04-device-mod-aosp/kpm-kernelpatch-module.md) | 2026-12-28 |
 
 ---
 
