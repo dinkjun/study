@@ -1,3 +1,7 @@
 # 04 · 安卓改机与 AOSP 系统定制
 
 涵盖五层设备指纹采集链与跨层一致性（Java API → Native libc → `svc` 直调 → 文件节点 → 硬件/TEE/协议栈）、AOSP 编译与启动链（`init`、`PropertyService`、`/dev/__properties__` 共享内存）、Framework 核心服务裁剪虚拟化、内核/GKI 节点接管与 SELinux 最小权限修补。交互专题页存放于 `./views/`。
+
+## 已归档知识卡片
+
+- [Android 核心系统路径（`/dev/__properties__`、`/proc/self/*`）、属性前缀与 C 字符串 `\0`](./android-key-paths-and-properties.md) — `🌱 学习中`（2026-12-27）
