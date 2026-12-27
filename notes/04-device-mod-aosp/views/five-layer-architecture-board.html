@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Android 五层同源设备画像与原生下沉架构透视板</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script>
+    (function () {
+      const root = document.documentElement;
+      if (!getComputedStyle(root).getPropertyValue('--background').trim()) {
+        const fb = {
+          '--background': '#0d1117', '--content': '#161b22', '--card': '#161b22', '--sidebar': '#0d1117',
+          '--border': '#30363d', '--card-border': '#30363d', '--foreground': '#e6edf3',
+          '--muted-foreground': '#8b949e', '--code-foreground': '#c9d1d9', '--primary': '#58a6ff',
+          '--primary-foreground': '#0d1117', '--secondary': '#21262d', '--secondary-foreground': '#c9d1d9',
+          '--accent': '#1f6feb', '--link': '#58a6ff', '--success': '#3fb950', '--warning': '#d29922',
+          '--error': '#f85149', '--chart-1': '#58a6ff', '--chart-2': '#3fb950', '--chart-3': '#d2a8ff',
+          '--chart-4': '#ffa657', '--chart-5': '#ff7b72'
+        };
+        Object.entries(fb).forEach(([k, v]) => root.style.setProperty(k, v));
+      }
+    })();
+  </script>
+  <style>
+    html { font-size: clamp(13px, 0.2vw + 12.2px, 15.2px); }
+    #topic-stage-wrap {
+      container-type: inline-size;
+      container-name: topicboard;
+    }
+    .topic-grid {
+      display: grid;
+      gap: clamp(10px, 1vw, 16px);
+      grid-template-columns: 1fr;
+    }
+    .narrow-subtabs { display: flex; }
+
+    @container topicboard (min-width: 640px) {
+      .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .topic-col-3 { grid-column: 1 / -1; }
+      .narrow-subtabs { display: none; }
+      .topic-col-hidden { display: flex !important; }
+    }
+    @container topicboard (min-width: 1040px) {
+      .topic-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .topic-col-3 { grid-column: auto; }
+    }
+    @container topicboard (max-width: 639px) {
+      .topic-col-hidden { display: none !important; }
+    }
+    body.compact-chrome #topic-header {
+      padding-top: 6px;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+    }
+    body.compact-chrome .hide-in-compact { display: none !important; }
+    .fade-in { animation: fadeSlide 0.16s ease-out; }
+    @keyframes fadeSlide {
+      from { opacity: 0.45; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body style="padding: clamp(8px, 1vw, 18px); padding-bottom: 108px;" class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0">
+
+  <header id="topic-header" class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 mb-3 space-y-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <span class="hide-in-compact px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-3)] border border-[var(--border)]">
+          长期架构总图 · 全尺寸自适应
+        </span>
+        <h1 class="text-sm md:text-base font-semibold truncate">
+          Android 五层同源设备画像与原生下沉架构透视板
+        </h1>
+      </div>
+      <div class="flex items-center gap-1.5 text-xs">
+        <span class="hide-in-compact text-[var(--muted-foreground)] hidden sm:inline">键盘 ← → 切页</span>
+        <button onclick="go(idx - 1)" id="b-prev" class="px-2.5 py-1 rounded bg-[var(--secondary)] border border-[var(--border)] hover:border-[var(--primary)] disabled:opacity-40 cursor-pointer">← 上一页</button>
+        <button onclick="go(idx + 1)" id="b-next" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-40 cursor-pointer">下一页 →</button>
+      </div>
+    </div>
+    <nav id="tabs-bar" class="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs"></nav>
+  </header>
+
+  <div id="topic-stage-wrap" class="w-full space-y-2.5">
+    <div id="narrow-col-bar" class="narrow-subtabs items-center gap-1 bg-[var(--card)] border border-[var(--border)] rounded-lg p-1 text-xs">
+      <button onclick="setNarrowCol(1)" id="nc-1" class="flex-1 py-1 rounded font-medium cursor-pointer">① 架构脉络</button>
+      <button onclick="setNarrowCol(2)" id="nc-2" class="flex-1 py-1 rounded font-medium cursor-pointer">② 核心机制</button>
+      <button onclick="setNarrowCol(3)" id="nc-3" class="flex-1 py-1 rounded font-medium cursor-pointer">③ 交互推演</button>
+      <button onclick="setNarrowCol(0)" id="nc-0" class="px-2 py-1 rounded font-medium cursor-pointer">全展</button>
+    </div>
+
+    <main id="grid-3col" class="topic-grid items-stretch fade-in"></main>
+  </div>
+
+  <script>
+    const TABS = [
+      '1. 五层全貌与四流派模拟',
+      '2. 单一真值源与五层对账',
+      '3. Hydra v1 ➔ ROM 演进路线',
+      '4. L4 硬件底座与 L5 密码学红线'
+    ];
+
+    const APPROACH_DATA = {
+      shadowhook: {
+        name: '① 纯用户态 (ShadowHook + JNI)',
+        summary: '验证速度最快、开发成本最低；适合前期摸清全部字段，但受限于用户态运行位置，存在入口 16B 改写痕迹且无法覆盖内联 svc #0。',
+        rows: [
+          { ch: 'Java Build.* / http.agent', st: 'ok', txt: 'H4/H8 反射可覆盖（须抢在应用首读前）' },
+          { ch: 'libc 属性 API (get/callback)', st: 'ok', txt: 'H1/H1b 稳定拦截' },
+          { ch: '内联汇编 svc #0 直调内核', st: 'bad', txt: '绕过 libc.so，完全拦截不到' },
+          { ch: '/proc/self/maps 路径检查', st: 'warn', txt: '存在注入 .so 映射（memfd 可弱化）' },
+          { ch: 'libc.so .text 入口 CRC', st: 'bad', txt: '前 16B 被替换为跳转桩' },
+          { ch: 'GPU / SoC / 传感器物理一致', st: 'warn', txt: '取决于宿主真机是否同平台' },
+          { ch: 'L5 TEE / StrongBox 硬件证明', st: 'lock', txt: '硬件熔丝私钥保护，软件不可触碰' }
+        ]
+      },
+      kpm: {
+        name: '② 纯内核热插件 (KPM .kpm)',
+        summary: '免重编内核热加载、App 进程 0 注入且通杀 svc #0；但单独使用时管不到纯用户态内存缓存与闭源 SO 内部逻辑，且内核态空指针会导致整机重启。',
+        rows: [
+          { ch: 'Java Build.* / http.agent', st: 'bad', txt: '读 Zygote 静态内存不进内核，需框架配合' },
+          { ch: 'libc 属性 API / 共享内存', st: 'warn', txt: '直读 mmap 属性页不走系统调用' },
+          { ch: '内联汇编 svc #0 直调内核', st: 'ok', txt: '按 UID 在内核入口直接接管返回' },
+          { ch: '/proc/self/maps 路径检查', st: 'ok', txt: '目标进程 0 外部 .so 注入' },
+          { ch: 'libc.so .text 入口 CRC', st: 'ok', txt: '完全不改动用户态 libc.so 机器码' },
+          { ch: 'GPU / SoC / 传感器物理一致', st: 'warn', txt: '内核虚拟化难以伪造物理显卡驱动特征' },
+          { ch: 'L5 TEE / StrongBox 硬件证明', st: 'lock', txt: 'APatch/BL 状态受硬件信任根独立度量' }
+        ]
+      },
+      cross_soc: {
+        name: '③ 跨芯片硬编 ROM（反例）',
+        summary: '将联发科或老平台真机硬改参数为旗舰高通机型，并把值写死进源码。虽然用户态无 Hook 痕迹，但 L4 硬件性能/驱动特征撕裂，且每次换配置都要重编镜像。',
+        rows: [
+          { ch: 'Java Build.* / http.agent', st: 'ok', txt: 'ROM 原生初始化一致' },
+          { ch: 'libc 属性 API (get/callback)', st: 'ok', txt: 'PropertyService 原生下发' },
+          { ch: '内联汇编 svc #0 直调内核', st: 'ok', txt: '内核直接返回目标值' },
+          { ch: '/proc/self/maps 路径检查', st: 'ok', txt: '目标进程无注入模块' },
+          { ch: 'libc.so .text 入口 CRC', st: 'ok', txt: 'libc.so 保持原生字节' },
+          { ch: 'GPU / SoC / 传感器物理一致', st: 'bad', txt: 'Mali 驱动配 Adreno 参数，硬特征严重冲突' },
+          { ch: 'L5 TEE / StrongBox 硬件证明', st: 'lock', txt: '硬件信任根如实反映解锁状态' }
+        ]
+      },
+      ultimate: {
+        name: '④ 终极方案（同平台 + 原生下沉 + 热切）',
+        summary: '以同芯片平台硬件打底，将 L1 Framework、L2 Bionic 独立属性视图、L3 内核作用域 VFS 一次性编入 LineageOS 23.2，并抽离单一 DeviceProfile 配置源支持热切换。',
+        rows: [
+          { ch: 'Java Build.* / http.agent', st: 'ok', txt: 'Zygote fork 后原生初始化，无反射竞态' },
+          { ch: 'libc 属性 API / 共享内存', st: 'ok', txt: '独立只读属性视图映射，零 API 劫持' },
+          { ch: '内联汇编 svc #0 直调内核', st: 'ok', txt: '内核 VFS 按 UID/作用域直接返回' },
+          { ch: '/proc/self/maps 路径检查', st: 'ok', txt: '目标进程零注入模块' },
+          { ch: 'libc.so .text 入口 CRC', st: 'ok', txt: 'libc.so 保持原生零修改字节' },
+          { ch: 'GPU / SoC / 传感器物理一致', st: 'ok', txt: '同代同平台硬件底座天然对齐' },
+          { ch: 'L5 TEE / StrongBox 硬件证明', st: 'lock', txt: '显式记录为硬件密码学物理边界' }
+        ]
+      }
+    };
+
+    const STAGE_DATA = [
+      {
+        title: '阶段 1：Hydra v1 快速验证期（当前）',
+        desc: '使用 ShadowHook + Layer 0 + JNI 反射快速打通并核验真实业务涉及的全量字段清单，避免在需求未收敛前反复重编 ROM。',
+        metrics: [
+          { label: '目标进程内注入 .so 数', val: '1 个 (libgfx_render_ldr.so)', pct: 55, cls: 'bg-[var(--warning)]' },
+          { label: 'libc.so 代码段改写', val: '约 96B (H1~H6 入口跳转桩)', pct: 65, cls: 'bg-[var(--error)]' },
+          { label: 'svc #0 直调覆盖率', val: '0% (仅用户态 libc 拦截)', pct: 6, cls: 'bg-[var(--error)]' },
+          { label: '切换机型配置耗时', val: '< 5 秒（改表/重编单 SO）', pct: 95, cls: 'bg-[var(--success)]' },
+          { label: '五层跨层一致性', val: '中高（靠脚本人工核对各层）', pct: 72, cls: 'bg-[var(--warning)]' }
+        ]
+      },
+      {
+        title: '阶段 2：Framework + Bionic 下沉期',
+        desc: '将已验证稳定的 H4/H8 移入 Zygote 原生初始化路径，并将 H1/H1b/Layer 0 替换为 Bionic 按进程映射独立属性共享内存区。',
+        metrics: [
+          { label: '目标进程内注入 .so 数', val: '按需（仅保留私有调试组件）', pct: 25, cls: 'bg-[var(--primary)]' },
+          { label: 'libc.so 代码段改写', val: '0 B（原生指令保持完整）', pct: 0, cls: 'bg-[var(--success)]' },
+          { label: 'svc #0 直调覆盖率', val: '35%（属性免 syscall，文件待下沉）', pct: 35, cls: 'bg-[var(--warning)]' },
+          { label: '切换机型配置耗时', val: '热更新 DeviceProfile（< 10 秒）', pct: 90, cls: 'bg-[var(--success)]' },
+          { label: '五层跨层一致性', val: '高（L1+L2 同源自动生成）', pct: 86, cls: 'bg-[var(--primary)]' }
+        ]
+      },
+      {
+        title: '阶段 3：内核作用域虚拟化 + 热切配置闭环',
+        desc: '把 H2/H3/H5/H6 彻底移入 LineageOS 23.2 内核 VFS/syscall 作用域虚拟化分支，配齐五层自动对账审计脚本。',
+        metrics: [
+          { label: '目标进程内注入 .so 数', val: '0 个（目标进程彻底纯净）', pct: 0, cls: 'bg-[var(--success)]' },
+          { label: 'libc.so 代码段改写', val: '0 B（原生指令 100% 完整）', pct: 0, cls: 'bg-[var(--success)]' },
+          { label: 'svc #0 直调覆盖率', val: '100%（内核入口按 UID 拦截）', pct: 100, cls: 'bg-[var(--success)]' },
+          { label: '切换机型配置耗时', val: '免重编热切换（< 5 秒生效）', pct: 98, cls: 'bg-[var(--success)]' },
+          { label: '五层跨层一致性', val: '极高（L1–L4 同源自动审计）', pct: 96, cls: 'bg-[var(--success)]' }
+        ]
+      }
+    ];
+
+    let idx = 0;
+    let narrowCol = (typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 640) ? 1 : 0;
+    let curApproach = 'ultimate';
+    let curStage = 2;
+    let auditFaults = { agent: false, procver: false, propSize: false, gpuMismatch: false };
+
+    function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+    function statusBadge(st) {
+      if (st === 'ok') return '<span class="px-1.5 py-0.5 rounded bg-[#12261e] border border-[#2ea043] text-[#7ee787] font-semibold shrink-0">✓ 齐备</span>';
+      if (st === 'warn') return '<span class="px-1.5 py-0.5 rounded bg-[#2b2111] border border-[#bb8009] text-[#ffa657] font-semibold shrink-0">! 部分</span>';
+      if (st === 'bad') return '<span class="px-1.5 py-0.5 rounded bg-[#2d1519] border border-[#f85149] text-[#ff7b72] font-semibold shrink-0">✗ 缺口</span>';
+      return '<span class="px-1.5 py-0.5 rounded bg-[#21262d] border border-[#6e7681] text-[#c9d1d9] font-semibold shrink-0">🔒 红线</span>';
+    }
+
+    function adaptHeight() {
+      const h = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 760;
+      const w = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+      if (document.body && document.body.classList) {
+        document.body.classList.toggle('compact-chrome', h < 650 || w < 720);
+      }
+    }
+
+    function setNarrowCol(c) {
+      narrowCol = c;
+      go(idx);
+    }
+
+    function simApproach(key) {
+      if (!APPROACH_DATA[key]) return;
+      curApproach = key;
+      renderApproachBox();
+    }
+
+    function renderApproachBox() {
+      const out = document.getElementById('approach-out');
+      if (!out) return;
+      const d = APPROACH_DATA[curApproach];
+      ['shadowhook', 'kpm', 'cross_soc', 'ultimate'].forEach(k => {
+        const b = document.getElementById('ap-btn-' + k);
+        if (!b) return;
+        b.className = (k === curApproach)
+          ? 'p-2 rounded-lg border-2 border-[var(--primary)] bg-[var(--secondary)] text-[var(--primary)] font-semibold text-left text-xs cursor-pointer'
+          : 'p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] text-left text-xs cursor-pointer';
+      });
+      out.innerHTML =
+        `<div class="p-2.5 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-2">` +
+          `<div class="text-xs font-semibold text-[var(--foreground)]">${esc(d.name)}</div>` +
+          `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(d.summary)}</p>` +
+          `<div class="space-y-1.5 pt-1">` +
+            d.rows.map(r =>
+              `<div class="p-2 rounded bg-[var(--card)] border border-[var(--border)] flex items-start justify-between gap-2 text-xs">` +
+                `<div class="min-w-0"><div class="font-mono font-semibold text-[var(--foreground)]">${esc(r.ch)}</div><div class="text-[var(--muted-foreground)] mt-0.5">${esc(r.txt)}</div></div>` +
+                `${statusBadge(r.st)}` +
+              `</div>`
+            ).join('') +
+          `</div>` +
+        `</div>`;
+    }
+
+    function toggleAuditFault(key) {
+      auditFaults[key] = !auditFaults[key];
+      runAudit();
+    }
+
+    function runAudit() {
+      const out = document.getElementById('audit-out');
+      if (!out) return;
+      const items = [
+        { k: 'L1 Java Build.*', v: 'Xiaomi 15 / Android 15 (SDK 35)', ok: true },
+        { k: 'L1 http.agent', v: auditFaults.agent ? 'Android 16; Pixel 9 Build/...' : 'Android 15; Xiaomi 15 Build/...', ok: !auditFaults.agent },
+        { k: 'L2 Bionic 属性区', v: 'ro.product.model = "Xiaomi 15"', ok: true },
+        { k: 'L3 svc #0 /proc/version', v: auditFaults.procver ? 'Linux 6.1-lineage-custom (泄露)' : 'Linux 6.6-android15-official', ok: !auditFaults.procver },
+        { k: 'L3 build.prop stat', v: auditFaults.propSize ? 'size = 4812B (与官方清单 6420B 不符)' : 'size = 6420B (与清单一致)', ok: !auditFaults.propSize },
+        { k: 'L4 GL_RENDERER', v: auditFaults.gpuMismatch ? 'Mali-G720 (与目标高通平台矛盾)' : 'Adreno (TM) 830 (同平台对齐)', ok: !auditFaults.gpuMismatch }
+      ];
+      const badCount = items.filter(x => !x.ok).length;
+      const banner = badCount === 0
+        ? `<div class="p-2 rounded-lg bg-[#12261e] border border-[#2ea043] text-[#7ee787] font-semibold text-xs">✅ 五层自动对账通过：全部 6 项采样来自同一份 DeviceProfile 真值源</div>`
+        : `<div class="p-2 rounded-lg bg-[#2d1519] border border-[#f85149] text-[#ff7b72] font-semibold text-xs">⚠️ 发现 ${badCount} 处跨层撕裂！上下游交叉校验可直接识别不一致</div>`;
+
+      out.innerHTML = banner + `<div class="space-y-1.5 pt-1">` + items.map(it =>
+        `<div class="p-2 rounded bg-[var(--card)] border ${it.ok ? 'border-[var(--border)]' : 'border-[#f85149]'} flex items-center justify-between gap-2 text-xs font-mono">` +
+          `<span class="text-[var(--muted-foreground)] shrink-0">${esc(it.k)}</span>` +
+          `<span class="${it.ok ? 'text-[#7ee787]' : 'text-[#ff7b72]'} text-right truncate" title="${esc(it.v)}">${esc(it.v)}</span>` +
+        `</div>`
+      ).join('') + `</div>`;
+
+      ['agent', 'procver', 'propSize', 'gpuMismatch'].forEach(k => {
+        const cb = document.getElementById('af-' + k);
+        if (cb) cb.checked = auditFaults[k];
+      });
+    }
+
+    function simStage(i) {
+      curStage = Math.max(0, Math.min(STAGE_DATA.length - 1, i));
+      renderStageBox();
+    }
+
+    function renderStageBox() {
+      const out = document.getElementById('stage-out');
+      if (!out) return;
+      [0, 1, 2].forEach(i => {
+        const b = document.getElementById('st-btn-' + i);
+        if (!b) return;
+        b.className = (i === curStage)
+          ? 'flex-1 py-1.5 px-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-xs cursor-pointer'
+          : 'flex-1 py-1.5 px-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-xs cursor-pointer';
+      });
+      const st = STAGE_DATA[curStage];
+      out.innerHTML =
+        `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-2.5">` +
+          `<div class="text-xs font-semibold text-[var(--foreground)]">${esc(st.title)}</div>` +
+          `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(st.desc)}</p>` +
+          `<div class="space-y-2 pt-1">` +
+            st.metrics.map(m =>
+              `<div class="space-y-1 text-xs">` +
+                `<div class="flex items-center justify-between gap-2"><span class="text-[var(--muted-foreground)]">${esc(m.label)}</span><span class="font-mono font-semibold text-[var(--foreground)]">${esc(m.val)}</span></div>` +
+                `<div class="w-full h-2 rounded-full bg-[var(--card)] border border-[var(--border)] overflow-hidden"><div class="h-full ${m.cls}" style="width: ${m.pct}%; transition: width 0.25s ease;"></div></div>` +
+              `</div>`
+            ).join('') +
+          `</div>` +
+        `</div>`;
+    }
+
+    function buildSlide(i) {
+      if (i === 0) {
+        return {
+          col1:
+            `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)]">🧭 五层战场全景</span>` +
+            `<h2 class="text-sm md:text-base font-semibold">设备特征横跨五层，单一层修补必留死角</h2>` +
+            `<div class="space-y-1.5 text-xs">` +
+              `<div class="p-2 rounded-lg bg-[var(--secondary)] border-l-4 border-[var(--chart-1)]"><strong class="font-mono">L1 Java / Framework</strong><div class="text-[var(--muted-foreground)] mt-0.5">Build.*、http.agent、Settings、PackageManager、MediaDrm</div></div>` +
+              `<div class="p-2 rounded-lg bg-[var(--secondary)] border-l-4 border-[var(--chart-2)]"><strong class="font-mono">L2 Native / Bionic</strong><div class="text-[var(--muted-foreground)] mt-0.5">__system_property_*、/dev/__properties__、libc.so</div></div>` +
+              `<div class="p-2 rounded-lg bg-[var(--secondary)] border-l-4 border-[var(--chart-3)]"><strong class="font-mono">L3 Linux 内核 / VFS</strong><div class="text-[var(--muted-foreground)] mt-0.5">内联 svc #0、/proc/*、/sys/*、uname、openat/stat</div></div>` +
+              `<div class="p-2 rounded-lg bg-[var(--secondary)] border-l-4 border-[var(--chart-4)]"><strong class="font-mono">L4 硬件驱动 / HAL</strong><div class="text-[var(--muted-foreground)] mt-0.5">OpenGL/Vulkan 渲染器、CPU 频点、传感器底噪、Camera2</div></div>` +
+              `<div class="p-2 rounded-lg bg-[var(--secondary)] border-l-4 border-[var(--error)]"><strong class="font-mono">L5 TEE / 硬件信任根</strong><div class="text-[var(--muted-foreground)] mt-0.5">芯片熔丝私钥签名 Key Attestation、StrongBox、Verified Boot</div></div>` +
+            `</div>`,
+          col2:
+            `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-4)]">🔑 为什么单靠一个神器不够用？</span>` +
+            `<div class="space-y-2.5 text-xs">` +
+              `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1">` +
+                `<div class="font-semibold text-[var(--foreground)]">纯用户态 Hook（ShadowHook）两处硬伤</div>` +
+                `<p class="text-[var(--muted-foreground)] leading-relaxed">① 目标代码在汇编层手写 <code>svc #0</code> 直接越过 <code>libc.so</code> 进内核；② 目标函数入口前 16B 被写成跳转桩，内存 CRC 校验可识别。</p>` +
+              `</div>` +
+              `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1">` +
+                `<div class="font-semibold text-[var(--foreground)]">纯内核插件（KPM）两处盲区</div>` +
+                `<p class="text-[var(--muted-foreground)] leading-relaxed">① Zygote 预缓存的 Java <code>Build.*</code> 与共享内存直读不触发系统调用；② 运行在 EL1 内核态，空指针失误会导致整机重启。</p>` +
+              `</div>` +
+              `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1">` +
+                `<div class="font-semibold text-[var(--foreground)]">终极架构的核心公式</div>` +
+                `<div class="p-2 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-[var(--chart-2)]">同平台硬件底座 + 原生 L1/L2/L3 下沉 + 单一热切配置源</div>` +
+              `</div>` +
+            `</div>`,
+          col3:
+            `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">⚡ 交互模拟：切换四流派看 7 项检测结局</span>` +
+            `<div class="grid grid-cols-2 gap-1.5">` +
+              `<button id="ap-btn-shadowhook" onclick="simApproach('shadowhook')">① 纯用户态<br/>ShadowHook+JNI</button>` +
+              `<button id="ap-btn-kpm" onclick="simApproach('kpm')">② 纯内核<br/>KPM 热插件</button>` +
+              `<button id="ap-btn-cross_soc" onclick="simApproach('cross_soc')">③ 跨芯片硬编<br/>ROM (反例)</button>` +
+              `<button id="ap-btn-ultimate" onclick="simApproach('ultimate')">④ 终极方案<br/>同平台+下沉+热切</button>` +
+            `</div>` +
+            `<div id="approach-out" class="space-y-2"></div>`
+        };
+      }
+      if (i === 1) {
+        return {
+          col1:
+            `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)]">🧭 单一真值源 (SSOT)</span>` +
+            `<h2 class="text-sm md:text-base font-semibold">一份 DeviceProfile 清单同时喂给所有层</h2>` +
+            `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">手工分别改 Java 字段、属性表与磁盘文本极易出现版本撕裂。终极架构只维护一份从同平台真机完整采出的配置文件，由系统自动分发给 L1、L2、L3。</p>` +
+            `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] font-mono text-xs space-y-1 text-[var(--foreground)]">` +
+              `<div class="text-[var(--primary)] font-semibold">// device_profile.toml（唯一来源）</div>` +
+              `<div>model = "Xiaomi 15"</div>` +
+              `<div>android_release = "15" / sdk_int = 35</div>` +
+              `<div>kernel_uname = "6.6-android15-official"</div>` +
+              `<div>build_prop_size = 6420</div>` +
+              `<div>soc_platform = "同平台真实匹配"</div>` +
+            `</div>`,
+          col2:
+            `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-4)]">🔑 EnvConsistencyAuditor 采样原则</span>` +
+            `<div class="space-y-2 text-xs">` +
+              `<div class="p-2.5 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)]"><div class="font-semibold text-[var(--foreground)]">1. Java 缓存与 HTTP 头同源</div><div class="text-[var(--muted-foreground)] mt-0.5"><code>Build.VERSION.RELEASE</code>、<code>SDK_INT</code> 必须与 <code>http.agent</code> User-Agent 里的版本字符串逐字符吻合。</div></div>` +
+              `<div class="p-2.5 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)]"><div class="font-semibold text-[var(--foreground)]">2. API 与内联系统调用同源</div><div class="text-[var(--muted-foreground)] mt-0.5"><code>libc uname()</code> 与 <code>svc #0 (__NR_uname)</code> 以及 <code>/proc/version</code> 读出的字符串必须完全一致。</div></div>` +
+              `<div class="p-2.5 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)]"><div class="font-semibold text-[var(--foreground)]">3. 内容与文件元数据同源</div><div class="text-[var(--muted-foreground)] mt-0.5"><code>/system/build.prop</code> 字节内容与 <code>stat()</code> 返回的文件大小必须自洽。</div></div>` +
+            `</div>`,
+          col3:
+            `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">🔬 交互沙盘：故意制造跨层漏改触发报警</span>` +
+            `<div class="grid grid-cols-2 gap-1.5 text-xs">` +
+              `<label class="flex items-center gap-1.5 p-2 rounded bg-[var(--secondary)] border border-[var(--border)] cursor-pointer"><input id="af-agent" type="checkbox" onchange="toggleAuditFault('agent')" class="accent-[var(--primary)]"/> 漏改 http.agent</label>` +
+              `<label class="flex items-center gap-1.5 p-2 rounded bg-[var(--secondary)] border border-[var(--border)] cursor-pointer"><input id="af-procver" type="checkbox" onchange="toggleAuditFault('procver')" class="accent-[var(--primary)]"/> 漏改 /proc/version</label>` +
+              `<label class="flex items-center gap-1.5 p-2 rounded bg-[var(--secondary)] border border-[var(--border)] cursor-pointer"><input id="af-propSize" type="checkbox" onchange="toggleAuditFault('propSize')" class="accent-[var(--primary)]"/> build.prop 大小错</label>` +
+              `<label class="flex items-center gap-1.5 p-2 rounded bg-[var(--secondary)] border border-[var(--border)] cursor-pointer"><input id="af-gpuMismatch" type="checkbox" onchange="toggleAuditFault('gpuMismatch')" class="accent-[var(--primary)]"/> 跨芯片 GPU 矛盾</label>` +
+            `</div>` +
+            `<div id="audit-out" class="space-y-1.5"></div>`
+        };
+      }
+      if (i === 2) {
+        return {
+          col1:
+            `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--primary)]">🧭 现役模块退役对照表</span>` +
+            `<h2 class="text-sm md:text-base font-semibold">Hydra v1 ➔ LineageOS 23.2 下沉映射</h2>` +
+            `<div class="space-y-1.5 text-xs font-mono">` +
+              `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)] flex justify-between gap-2"><span>H4 + H8 (JNI 改 Build/UA)</span><span class="text-[var(--primary)]">➔ L1 Zygote 原生初始化</span></div>` +
+              `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)] flex justify-between gap-2"><span>H1 + H1b + Layer 0</span><span class="text-[var(--chart-2)]">➔ L2 独立属性共享内存区</span></div>` +
+              `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)] flex justify-between gap-2"><span>H2 (popen 命令掉包)</span><span class="text-[var(--chart-3)]">➔ 随 L2/L3 同步生效自然退役</span></div>` +
+              `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)] flex justify-between gap-2"><span>H3 (uname 内核串)</span><span class="text-[var(--chart-3)]">➔ L3 内核 syscall 作用域分支</span></div>` +
+              `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)] flex justify-between gap-2"><span>H5 (stat) + H6 (fopen)</span><span class="text-[var(--chart-3)]">➔ L3 内核 VFS 作用域视图</span></div>` +
+              `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)] flex justify-between gap-2"><span>H7 (私有 SO 偏移)</span><span class="text-[var(--warning)]">➔ 按需保留极简调试/HWBP</span></div>` +
+            `</div>`,
+          col2:
+            `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-4)]">🔑 为什么代码进 ROM、数据保热切？</span>` +
+            `<div class="space-y-2.5 text-xs">` +
+              `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1"><div class="font-semibold text-[var(--foreground)]">一次编译，长期复用</div><p class="text-[var(--muted-foreground)] leading-relaxed">只把「按进程作用域查表并返回」的通用桥接逻辑编进 <code>lineage-23.2</code>，不把某一台具体机型参数写死在 C/Java 代码里。</p></div>` +
+              `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1"><div class="font-semibold text-[var(--foreground)]">最小作用域隔离原则</div><p class="text-[var(--muted-foreground)] leading-relaxed">系统核心服务（<code>uid &lt; 10000</code>）与非目标应用 100% 走原路径零损耗，同时保留一键关闭与回滚开关。</p></div>` +
+              `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1"><div class="font-semibold text-[var(--foreground)]">先探路后下沉，避免返工</div><p class="text-[var(--muted-foreground)] leading-relaxed">当前继续吃透 <code>elf_loader_hydra_v1.c</code> 并用它收齐全部真实字段，等清单定型后再按「L1 ➔ L2 ➔ L3」分批迁入 ROM。</p></div>` +
+            `</div>`,
+          col3:
+            `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-2)]">📊 演进阶段量化对比</span>` +
+            `<div class="flex items-center gap-1.5">` +
+              `<button id="st-btn-0" onclick="simStage(0)">阶段 1: Hydra</button>` +
+              `<button id="st-btn-1" onclick="simStage(1)">阶段 2: L1+L2</button>` +
+              `<button id="st-btn-2" onclick="simStage(2)">阶段 3: 全下沉</button>` +
+            `</div>` +
+            `<div id="stage-out" class="space-y-2"></div>`
+        };
+      }
+      return {
+        col1:
+          `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-4)]">🧱 L4 硬件底座选型铁律</span>` +
+          `<h2 class="text-sm md:text-base font-semibold">同代同平台硬件消除 80% 隐性冲突</h2>` +
+          `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">L4 物理与驱动特征是纯软件改写最容易露馅的区域。把基底真机选在与目标画像同一芯片家族、相近代际的硬件上，能天然对齐以下难以伪造的维度：</p>` +
+          `<div class="space-y-1.5 text-xs">` +
+            `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)]">• <strong>GPU 渲染管线</strong>：OpenGL ES / Vulkan 扩展名、着色器精度与驱动版本号</div>` +
+            `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)]">• <strong>CPU 拓扑与性能曲线</strong>：大小核数量、频点表与指令集扩展特性</div>` +
+            `<div class="p-2 rounded bg-[var(--secondary)] border border-[var(--card-border)]">• <strong>编解码与传感器</strong>：MediaCodec 支持列表、陀螺仪/加速度计真实硬件底噪</div>` +
+          `</div>`,
+        col2:
+          `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--error)]">🔒 L5 硬件信任根物理红线</span>` +
+          `<div class="space-y-2.5 text-xs">` +
+            `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[#f85149]/60 space-y-1">` +
+              `<div class="font-semibold text-[#ff7b72]">为什么软件方案无法触碰 L5？</div>` +
+              `<p class="text-[var(--muted-foreground)] leading-relaxed">Key Attestation 与 StrongBox 证书链由芯片出厂烧录在 TEE / 安全芯片内的私钥直接签发，证书内编码了 <code>verifiedBootState</code>、<code>deviceLocked</code>、<code>vbmeta</code> 哈希等硬件度量值。</p>` +
+            `</div>` +
+            `<div class="p-3 rounded-lg bg-[var(--secondary)] border border-[var(--card-border)] space-y-1">` +
+              `<div class="font-semibold text-[var(--foreground)]">工程架构诚实原则</div>` +
+              `<p class="text-[var(--muted-foreground)] leading-relaxed">无论 ShadowHook、KPM 还是自编 LineageOS 23.2，只要 Bootloader 处于解锁态并刷入了自定义镜像，L5 硬件证明就会如实反映真实状态。设计方案时应明确将其标为物理边界。</p>` +
+            `</div>` +
+          `</div>`,
+        col3:
+          `<span class="self-start px-2 py-0.5 rounded text-xs font-semibold bg-[var(--secondary)] text-[var(--chart-3)]">🔐 硬件信任链全景图</span>` +
+          `<div class="space-y-2 text-xs font-mono">` +
+            `<div class="p-2.5 rounded-lg bg-[var(--secondary)] border border-[#f85149] text-center"><div class="font-bold text-[#ff7b72]">BootROM (芯片只读固化)</div><div class="font-sans text-[var(--muted-foreground)] mt-0.5">出厂公钥验证 Bootloader</div></div>` +
+            `<div class="text-center text-[var(--muted-foreground)] leading-none">↓</div>` +
+            `<div class="p-2.5 rounded-lg bg-[var(--secondary)] border border-[#d29922] text-center"><div class="font-bold text-[#ffa657]">Bootloader &amp; vbmeta 度量</div><div class="font-sans text-[var(--muted-foreground)] mt-0.5">记录 unlocked / orange 启动状态</div></div>` +
+            `<div class="text-center text-[var(--muted-foreground)] leading-none">↓</div>` +
+            `<div class="p-2.5 rounded-lg bg-[var(--secondary)] border border-[#f85149] text-center"><div class="font-bold text-[#ff7b72]">TEE / StrongBox 安全芯片</div><div class="font-sans text-[var(--muted-foreground)] mt-0.5">硬件熔丝私钥签发 Attestation 证书</div></div>` +
+            `<div class="text-center text-[var(--muted-foreground)] leading-none">⇅</div>` +
+            `<div class="p-2.5 rounded-lg bg-[#12261e] border border-[#2ea043] text-center"><div class="font-bold text-[#7ee787]">L1–L3 软件主权区（ROM 下沉主战场）</div><div class="font-sans text-[#c9d1d9] mt-0.5">Framework · Bionic 属性 · 内核作用域 VFS</div></div>` +
+          `</div>`
+      };
+    }
+
+    function go(n) {
+      adaptHeight();
+      idx = Math.max(0, Math.min(TABS.length - 1, n));
+      document.getElementById('b-prev').disabled = idx === 0;
+      document.getElementById('b-next').disabled = idx === TABS.length - 1;
+      document.getElementById('tabs-bar').innerHTML = TABS.map((t, i) =>
+        `<button onclick="go(${i})" class="${i === idx ? 'px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'px-2.5 py-1 rounded bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--foreground)]'} shrink-0 cursor-pointer">${esc(t)}</button>`
+      ).join('');
+
+      [0, 1, 2, 3].forEach(c => {
+        const b = document.getElementById('nc-' + c);
+        if (!b) return;
+        b.className = (c === narrowCol)
+          ? (c === 0 ? 'px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer' : 'flex-1 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer')
+          : (c === 0 ? 'px-2 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer' : 'flex-1 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer');
+      });
+
+      const s = buildSlide(idx);
+      const hide1 = (narrowCol !== 0 && narrowCol !== 1) ? 'topic-col-hidden' : '';
+      const hide2 = (narrowCol !== 0 && narrowCol !== 2) ? 'topic-col-hidden' : '';
+      const hide3 = (narrowCol !== 0 && narrowCol !== 3) ? 'topic-col-hidden' : '';
+
+      const grid = document.getElementById('grid-3col');
+      grid.innerHTML =
+        `<section class="topic-col-1 ${hide1} flex flex-col bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">${s.col1}</section>` +
+        `<section class="topic-col-2 ${hide2} flex flex-col bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">${s.col2}</section>` +
+        `<section class="topic-col-3 ${hide3} flex flex-col bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">${s.col3}</section>`;
+
+      if (idx === 0) renderApproachBox();
+      if (idx === 1) runAudit();
+      if (idx === 2) renderStageBox();
+    }
+
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', adaptHeight);
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'ArrowRight') go(idx + 1);
+      if (e.key === 'ArrowLeft') go(idx - 1);
+    });
+    go(0);
+  </script>
+</body>
+</html>
